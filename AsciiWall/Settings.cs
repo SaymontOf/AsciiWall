@@ -24,6 +24,19 @@ internal sealed class Settings
     public string PhotoStyle { get; set; } = "contours"; // ascii | contours | sketch | braille
     public bool PhotoColors { get; set; } = true;        // false = tons da cor de destaque
 
+    // Música (captura o som do PC por loopback; nunca o microfone)
+    public bool MusicReactive { get; set; } = true;
+    public float MusicIntensity { get; set; } = 1f;      // 0.6 suave | 1 normal | 1.6 intensa
+
+    // Widgets (lidos a cada quadro)
+    public bool ClockEnabled { get; set; } = true;
+    public string ClockPosition { get; set; } = "top-right";  // top-left | top-right | bottom-left | bottom-right
+    public string ClockSize { get; set; } = "medium";         // small | medium | large
+    public bool ClockSeconds { get; set; } = false;
+    public bool HardwareEnabled { get; set; } = false;
+    public string HardwarePosition { get; set; } = "bottom-right";
+    public bool WidgetsOnAllMonitors { get; set; } = false;   // false = só no monitor principal
+
     public static string Folder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AsciiWall");
 

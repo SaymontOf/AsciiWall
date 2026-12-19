@@ -1,8 +1,9 @@
+using AsciiWall.Audio;
 using AsciiWall.Rendering;
 
 namespace AsciiWall.Effects;
 
-internal sealed class MatrixRain : IEffect
+internal sealed class MatrixRain : IEffect, IAudioReactive
 {
     private const string Glyphs = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ@#$%&*+=-<>?/\\|:;";
 
@@ -20,6 +21,7 @@ internal sealed class MatrixRain : IEffect
     private float[] _light = [];
     private char[] _glyph = [];
     private Drop[] _drops = [];
+    private AudioFrame _audio = AudioFrame.Silent;
 
     public uint Background => 0x000000;
 
@@ -49,9 +51,23 @@ internal sealed class MatrixRain : IEffect
 
     private char RandomGlyph() => Glyphs[_rng.Next(Glyphs.Length)];
 
+    /// <summary>Graves aceleram a chuva; cada batida solta uma rajada de gotas novas no topo.</summary>
+    public void React(AudioFrame audio)
+    {
+        _audio = audio;
+        if (audio.Beat < 1f || _cols == 0) return;
+        int burst = (int)(_cols * 0.12f * audio.Intensity);
+        for (int k = 0; k < burst; k++)
+        {
+            int x = _rng.Next(_cols);
+            if (_drops[x].Y - _drops[x].Length > _rows * 0.3f) // só colunas já livres
+                _drops[x] = NewDrop(initial: false) with { Y = 0 };
+        }
+    }
+
     public void Update(double dt)
     {
-        float fdt = (float)dt;
+        float fdt = (float)dt * (1f + 1.6f * _audio.BassI + 0.8f * _audio.BeatI);
         for (int x = 0; x < _cols; x++)
         {
             ref Drop d = ref _drops[x];
@@ -84,6 +100,7 @@ internal sealed class MatrixRain : IEffect
 
     public void Draw(AsciiCanvas canvas)
     {
+        float flash = _audio.BeatI * 0.35f;
         for (int x = 0; x < _cols; x++)
         {
             int headRow = (int)MathF.Floor(_drops[x].Y);
@@ -93,6 +110,7 @@ internal sealed class MatrixRain : IEffect
                 float l = _light[i];
                 if (l <= 0.02f) continue;
                 uint color = y == headRow ? _head : ColorUtil.Scale(_accent, 0.15f + 0.85f * l * l);
+                if (flash > 0) color = ColorUtil.Lerp(color, _head, flash * l);
                 canvas.Set(x, y, _glyph[i], color);
             }
         }

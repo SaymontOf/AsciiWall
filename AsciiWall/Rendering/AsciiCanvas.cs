@@ -38,11 +38,14 @@ internal sealed class AsciiCanvas
     /// Todo pixel sai com alfa 0xFF: no desktop do 24H2 a janela é composta pelo DWM
     /// e alfa 0 significa "totalmente transparente".
     /// </summary>
-    public unsafe void Rasterize(uint* pixels, int width, int height, GlyphAtlas atlas)
+    /// <param name="overlay">
+    /// Camada por cima (widgets): não pinta o fundo e mistura cada glifo com o pixel que já está lá.
+    /// </param>
+    public unsafe void Rasterize(uint* pixels, int width, int height, GlyphAtlas atlas, bool overlay = false)
     {
         const uint Opaque = 0xFF000000;
         uint bg = Background | Opaque;
-        new Span<uint>(pixels, width * height).Fill(bg);
+        if (!overlay) new Span<uint>(pixels, width * height).Fill(bg);
 
         int cw = atlas.CellW, ch = atlas.CellH;
         int br = (int)(bg >> 16) & 0xFF, bgG = (int)(bg >> 8) & 0xFF, bb = (int)bg & 0xFF;
@@ -79,9 +82,15 @@ internal sealed class AsciiCanvas
                             int a = mr[gx];
                             if (a == 0) continue;
                             if (a >= 250) { dst[gx] = fg; continue; }
-                            int r = br + (((fr - br) * a) >> 8);
-                            int g = bgG + (((fgG - bgG) * a) >> 8);
-                            int b = bb + (((fb - bb) * a) >> 8);
+                            int ur = br, ug = bgG, ub = bb;
+                            if (overlay)
+                            {
+                                uint d = dst[gx];
+                                ur = (int)(d >> 16) & 0xFF; ug = (int)(d >> 8) & 0xFF; ub = (int)d & 0xFF;
+                            }
+                            int r = ur + (((fr - ur) * a) >> 8);
+                            int g = ug + (((fgG - ug) * a) >> 8);
+                            int b = ub + (((fb - ub) * a) >> 8);
                             dst[gx] = Opaque | (uint)((r << 16) | (g << 8) | b);
                         }
                     }

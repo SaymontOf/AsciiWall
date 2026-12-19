@@ -4,7 +4,9 @@ Papéis de parede animados em ASCII para o Windows, rodando atrás dos ícones d
 
 ## Recursos
 
-- **Efeitos:** Matrix Rain, Fogo, Campo de estrelas, Plasma e **Foto ASCII** (converte qualquer imagem em ASCII animado: chuva, onda de luz ou decodificação).
+- **Efeitos:** Matrix Rain, Fogo, Campo de estrelas, Plasma, **Espectro de áudio** e **Foto ASCII** (converte qualquer imagem em ASCII animado: chuva, onda de luz ou decodificação).
+- **Reação à música:** os efeitos acompanham o som que está tocando no PC (graves, volume e batidas). Usa a captura *loopback* do Windows: o mesmo som que vai para os alto-falantes, nunca o microfone, e nada é gravado.
+- **Widgets:** relógio com dígitos grandes e data por extenso; monitor de hardware com CPU, RAM, GPU, VRAM, disco, rede e tempo ligado (contadores do Windows, sem precisar de administrador).
 - **Reação ao mouse:** lanterna, ondas ou lupa seguindo o cursor; clique no desktop dispara uma onda.
 - Um wallpaper por monitor, pausa automática (tela cheia/maximizado, tela bloqueada, bateria), recuperação quando o Explorer reinicia.
 - Controle pelo ícone `>_` na bandeja do sistema.
@@ -43,6 +45,9 @@ Configurações e log ficam em `%AppData%\AsciiWall\`.
 | `AsciiWall/Rendering/` | Atlas de glifos, grade de caracteres, conversão de imagens, apresentação via DirectX |
 | `AsciiWall/Effects/` | Efeitos (implementam `IEffect`) |
 | `AsciiWall/Engine/` | Loop de renderização, superfícies por monitor, camada de reação ao mouse |
+| `AsciiWall/Audio/` | Captura loopback, FFT, bandas de frequência e detecção de batidas |
+| `AsciiWall/Monitoring/` | Leitura de CPU, RAM, GPU, disco e rede (PDH) |
+| `AsciiWall/Widgets/` | Relógio e monitor de hardware, desenhados numa camada com fonte própria |
 
 ## Notas técnicas (Windows 11 24H2+)
 
@@ -67,3 +72,8 @@ No desktop "elevado", `SHELLDLL_DefView` e `WorkerW` são filhos do `Progman`. P
 ## Licença
 
 [MIT](LICENSE)
+
+### Bibliotecas de terceiros
+
+- [Vortice.Windows](https://github.com/amerkoleci/Vortice.Windows) (MIT): Direct3D 11 e DXGI.
+- [NAudio](https://github.com/naudio/NAudio) (MIT): captura de áudio WASAPI.

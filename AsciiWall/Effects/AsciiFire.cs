@@ -1,9 +1,10 @@
+using AsciiWall.Audio;
 using AsciiWall.Rendering;
 
 namespace AsciiWall.Effects;
 
 /// <summary>Fogo no estilo clássico "Doom fire": o calor sobe, esfria e é soprado para os lados.</summary>
-internal sealed class AsciiFire : IEffect
+internal sealed class AsciiFire : IEffect, IAudioReactive
 {
     private const string Ramp = " .,:;-=+*#%@";
     private const double StepSeconds = 1.0 / 30.0;
@@ -13,6 +14,10 @@ internal sealed class AsciiFire : IEffect
     private int _cols, _rows;
     private float[] _heat = [];
     private double _accumulator;
+    private AudioFrame _audio = AudioFrame.Silent;
+
+    /// <summary>O volume deixa as chamas mais altas; as batidas dão uma labareda.</summary>
+    public void React(AudioFrame audio) => _audio = audio;
 
     public uint Background => 0x000000;
 
@@ -41,10 +46,11 @@ internal sealed class AsciiFire : IEffect
     {
         int source = _rows * _cols;
         for (int x = 0; x < _cols; x++)
-            _heat[source + x] = _rng.NextDouble() < 0.85 ? 0.75f + (float)_rng.NextDouble() * 0.25f : (float)_rng.NextDouble() * 0.3f;
+            _heat[source + x] = (_rng.NextDouble() < 0.85 ? 0.75f + (float)_rng.NextDouble() * 0.25f : (float)_rng.NextDouble() * 0.3f)
+                + 0.35f * _audio.BeatI;
 
         // Calibrado para as chamas chegarem a cerca de 45% da altura da tela.
-        float decay = 4.5f / Math.Max(10, _rows);
+        float decay = 4.5f / Math.Max(10, _rows) * (1f - 0.5f * _audio.LevelI - 0.2f * _audio.BeatI);
         for (int y = 0; y < _rows; y++)
         {
             int below = (y + 1) * _cols;

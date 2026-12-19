@@ -1,9 +1,10 @@
+using AsciiWall.Audio;
 using AsciiWall.Rendering;
 
 namespace AsciiWall.Effects;
 
 /// <summary>Viagem pelo espaço: estrelas vêm do centro em direção à câmera.</summary>
-internal sealed class Starfield : IEffect
+internal sealed class Starfield : IEffect, IAudioReactive
 {
     private struct Star
     {
@@ -16,6 +17,10 @@ internal sealed class Starfield : IEffect
     private readonly Random _rng = new();
     private int _cols, _rows;
     private Star[] _stars = [];
+    private AudioFrame _audio = AudioFrame.Silent;
+
+    /// <summary>Graves aceleram a viagem; cada batida é um salto para frente.</summary>
+    public void React(AudioFrame audio) => _audio = audio;
 
     public uint Background => 0x000000;
 
@@ -45,7 +50,7 @@ internal sealed class Starfield : IEffect
         for (int i = 0; i < _stars.Length; i++)
         {
             ref Star s = ref _stars[i];
-            s.Z -= (float)dt * Speed;
+            s.Z -= (float)dt * Speed * (1f + 2.5f * _audio.BassI + 5f * _audio.BeatI);
             if (s.Z <= 0.02f) { s = Spawn(1f); continue; }
             float sx = cx + s.X / s.Z * cx;
             float sy = cy + s.Y / s.Z * cy;

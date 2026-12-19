@@ -1,5 +1,21 @@
 # Changelog
 
+## [Não lançado]
+
+### Novidades
+- **Reação à música**: os efeitos acompanham o som que está tocando no PC (captura loopback; nunca o microfone, nada é gravado).
+  - Matrix: a chuva acelera nos graves e cada batida solta uma rajada de gotas.
+  - Fogo: chamas mais altas com o volume, labaredas nas batidas.
+  - Campo de estrelas: velocidade pelos graves, salto nas batidas.
+  - Plasma: fluxo, brilho e tom acompanham volume, graves e agudos.
+  - Foto ASCII: a chuva acelera e a foto pulsa de brilho nas batidas.
+  - Intensidade ajustável (Suave, Normal, Intensa); segue a troca do dispositivo de áudio padrão.
+- Novo efeito **Espectro de áudio**: barras com marcadores de pico, reflexo e linha de base que acende nas batidas.
+- **Widgets**, com fonte própria proporcional ao monitor (legíveis mesmo com a fonte mínima do efeito):
+  - Relógio com dígitos grandes, data por extenso, segundos opcionais; três tamanhos.
+  - Monitor de hardware: CPU, RAM, GPU, VRAM, disco, rede e tempo ligado, com barras e mini-gráficos.
+  - Posição em qualquer canto (sempre acima da barra de tarefas); no monitor principal ou em todos.
+  - O relógio continua andando com a animação pausada.
 ## [0.1.1] - 2026-12-19
 
 ### Corrigido

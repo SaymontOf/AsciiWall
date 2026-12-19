@@ -1,8 +1,11 @@
 using System.Diagnostics;
+using AsciiWall.Audio;
 using AsciiWall.Desktop;
 using AsciiWall.Effects;
 using AsciiWall.Native;
+using AsciiWall.Monitoring;
 using AsciiWall.Rendering;
+using AsciiWall.Widgets;
 
 namespace AsciiWall.Engine;
 
@@ -18,6 +21,8 @@ internal sealed class WallpaperEngine
     private volatile bool _running;
     private volatile bool _reinit;
     private uint _accent = 0x00FF66;
+    private AudioAnalyzer? _audio;
+    private HardwareMonitor? _hardware;
 
     public volatile bool UserPaused;
     public volatile bool SessionLocked;
@@ -47,7 +52,7 @@ internal sealed class WallpaperEngine
             }
             Win32.SetWindowPos(window.Hwnd, -1 /* HWND_TOPMOST */, bounds.X, bounds.Y, bounds.Width, bounds.Height,
                 Win32.SWP_NOACTIVATE | Win32.SWP_SHOWWINDOW);
-            _surfaces.Add(new MonitorSurface(window, bounds));
+            _surfaces.Add(new MonitorSurface(window, bounds, bounds, isPrimary: true));
             ModeDescription = $"diagnóstico ({diag})";
         }
         else
@@ -59,7 +64,7 @@ internal sealed class WallpaperEngine
             {
                 var window = new WallpaperWindow(screen.Bounds);
                 _host.Attach(window.Hwnd, screen.Bounds);
-                _surfaces.Add(new MonitorSurface(window, screen.Bounds));
+                _surfaces.Add(new MonitorSurface(window, screen.Bounds, screen.WorkingArea, screen.Primary));
             }
         }
 
@@ -108,6 +113,7 @@ internal sealed class WallpaperEngine
             var clock = Stopwatch.StartNew();
             var mouseTracker = new MouseTracker();
             double last = 0, nextOcclusionCheck = 0;
+            int lastSecond = -1;
 
             while (_running)
             {
@@ -118,6 +124,7 @@ internal sealed class WallpaperEngine
                 if (_reinit)
                 {
                     _reinit = false;
+                    DisposeWidgetAtlases();
                     atlas.Dispose();
                     atlas = Setup();
                 }
@@ -125,6 +132,7 @@ internal sealed class WallpaperEngine
                 if (frameStart >= nextOcclusionCheck)
                 {
                     UpdateOcclusion();
+                    UpdateServices();
                     nextOcclusionCheck = frameStart + 0.5;
                 }
 
@@ -133,14 +141,45 @@ internal sealed class WallpaperEngine
                 var mouseMode = MouseLayer.Parse(_settings.MouseEffect);
                 var mouse = mouseMode == MouseMode.Off ? default : mouseTracker.Sample(frameStart);
                 float mouseRadius = Math.Clamp(_settings.MouseRadius, 3f, 60f);
+
+                // Áudio: analisado uma vez por quadro e compartilhado por todos os monitores.
+                bool spectrum = _settings.Effect == "spectrum";
+                AudioFrame audio = AudioFrame.Silent;
+                if (_audio is not null && !globalPause)
+                {
+                    _audio.Analyze(dt);
+                    audio = _audio.Frame;
+                    audio.Intensity = Math.Clamp(_settings.MusicIntensity, 0.2f, 3f);
+                }
+                AudioFrame effectAudio = _settings.MusicReactive || spectrum ? audio : AudioFrame.Silent;
+
+                var now = DateTime.Now;
+                bool newSecond = now.Second != lastSecond;
+                lastSecond = now.Second;
+                bool widgetsOn = _settings.ClockEnabled || _settings.HardwareEnabled;
+                var hw = _hardware?.Latest;
+
                 foreach (var s in _surfaces)
                 {
+                    bool showWidgets = widgetsOn && (s.IsPrimary || _settings.WidgetsOnAllMonitors);
+                    GlyphAtlas? widgetAtlas = showWidgets ? WidgetAtlasFor(s) : null;
+                    MonitorSurface.WidgetPainter? overlay = showWidgets
+                        ? (canvas, safe) => WidgetLayer.Draw(canvas, safe, _settings, hw, now, _accent)
+                        : null;
+
                     if (!globalPause && !s.Occluded)
                     {
+                        if (s.Effect is IAudioReactive reactive) reactive.React(effectAudio);
                         s.Effect!.Update(dt);
-                        s.Render(atlas, mouse, mouseMode, mouseRadius, _accent, (float)dt);
+                        s.Render(atlas, mouse, mouseMode, mouseRadius, _accent, (float)dt, widgetAtlas, overlay);
                         s.Blit();
                         anyActive = true;
+                    }
+                    else if (UserPaused && !SessionLocked && !s.Occluded && overlay is not null && newSecond)
+                    {
+                        // Animação pausada pelo usuário: o quadro fica parado, mas o relógio continua andando.
+                        s.Render(atlas, default, MouseMode.Off, mouseRadius, _accent, 0f, widgetAtlas, overlay);
+                        s.Blit();
                     }
                     else if (s.Window.NeedsBlit)
                     {
@@ -159,6 +198,11 @@ internal sealed class WallpaperEngine
         }
         finally
         {
+            DisposeWidgetAtlases();
+            _audio?.Dispose();
+            _audio = null;
+            _hardware?.Dispose();
+            _hardware = null;
             atlas?.Dispose();
             foreach (var s in _surfaces) s.ReleaseBuffers();
             Win32.timeEndPeriod(1);
@@ -172,6 +216,37 @@ internal sealed class WallpaperEngine
         foreach (var s in _surfaces)
             s.Setup(atlas, EffectRegistry.Create(_settings, _accent));
         return atlas;
+    }
+
+    private readonly Dictionary<int, GlyphAtlas> _widgetAtlases = [];
+
+    /// <summary>
+    /// Fonte dos widgets: proporcional à altura do monitor (≈15 px em 1080p, ≈31 px em 4K), para
+    /// ficarem legíveis mesmo com a fonte mínima do efeito.
+    /// </summary>
+    private GlyphAtlas WidgetAtlasFor(MonitorSurface s)
+    {
+        int size = Math.Clamp((int)MathF.Round(s.Bounds.Height / 72f), 12, 48);
+        if (!_widgetAtlases.TryGetValue(size, out var atlas))
+            _widgetAtlases[size] = atlas = new GlyphAtlas(_settings.FontName, size);
+        return atlas;
+    }
+
+    private void DisposeWidgetAtlases()
+    {
+        foreach (var a in _widgetAtlases.Values) a.Dispose();
+        _widgetAtlases.Clear();
+    }
+
+    /// <summary>Liga/desliga a captura de áudio e a leitura de hardware conforme as opções atuais.</summary>
+    private void UpdateServices()
+    {
+        bool needAudio = _settings.MusicReactive || _settings.Effect == "spectrum";
+        if (needAudio && _audio is null) _audio = new AudioAnalyzer();
+        else if (!needAudio && _audio is not null) { _audio.Dispose(); _audio = null; }
+
+        if (_settings.HardwareEnabled && _hardware is null) _hardware = new HardwareMonitor();
+        else if (!_settings.HardwareEnabled && _hardware is not null) { _hardware.Dispose(); _hardware = null; }
     }
 
     private void UpdateOcclusion()

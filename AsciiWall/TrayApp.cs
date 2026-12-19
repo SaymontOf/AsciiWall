@@ -84,6 +84,22 @@ internal sealed class TrayApp : ApplicationContext
             v => { _settings.MouseRadius = (float)v; _settings.Save(); }));
         menu.Items.Add(mouseMenu);
 
+        var music = new ToolStripMenuItem("Música");
+        var musicToggle = Toggle("Reagir ao som do PC", _settings.MusicReactive,
+            on => { _settings.MusicReactive = on; _settings.Save(); });
+        music.DropDownItems.Add(musicToggle);
+        music.DropDownItems.Add(RadioMenu("Intensidade",
+            [("Suave", 0.6f), ("Normal", 1f), ("Intensa", 1.6f)],
+            () => _settings.MusicIntensity,
+            v => { _settings.MusicIntensity = (float)v; _settings.Save(); }));
+        music.DropDownItems.Add(new ToolStripSeparator());
+        music.DropDownItems.Add("Usar o efeito Espectro de áudio", null, (_, _) => { _settings.Effect = "spectrum"; Apply(); });
+        music.DropDownItems.Add(new ToolStripMenuItem("Usa o som que sai do PC, nunca o microfone") { Enabled = false });
+        music.DropDownOpening += (_, _) => musicToggle.Checked = _settings.MusicReactive;
+        menu.Items.Add(music);
+
+        menu.Items.Add(BuildWidgetsMenu());
+
         menu.Items.Add(RadioMenu("Cor",
             AccentColors.Select(c => (c.Label, (object)c.Hex)),
             () => _settings.Accent.ToUpperInvariant(),
@@ -159,6 +175,47 @@ internal sealed class TrayApp : ApplicationContext
             colors.Checked = _settings.PhotoColors;
         };
         return photo;
+    }
+
+    private ToolStripMenuItem BuildWidgetsMenu()
+    {
+        (string, object)[] corners =
+        [
+            ("Canto superior direito", "top-right"), ("Canto superior esquerdo", "top-left"),
+            ("Canto inferior direito", "bottom-right"), ("Canto inferior esquerdo", "bottom-left"),
+        ];
+        var widgets = new ToolStripMenuItem("Widgets");
+
+        var clock = Toggle("Relógio", _settings.ClockEnabled, on => { _settings.ClockEnabled = on; _settings.Save(); });
+        widgets.DropDownItems.Add(clock);
+        var clockOptions = new ToolStripMenuItem("Opções do relógio");
+        clockOptions.DropDownItems.Add(RadioMenu("Posição", corners,
+            () => _settings.ClockPosition, v => { _settings.ClockPosition = (string)v; _settings.Save(); }));
+        clockOptions.DropDownItems.Add(RadioMenu("Tamanho",
+            [("Pequeno", "small"), ("Médio", "medium"), ("Grande", "large")],
+            () => _settings.ClockSize, v => { _settings.ClockSize = (string)v; _settings.Save(); }));
+        var seconds = Toggle("Mostrar segundos", _settings.ClockSeconds, on => { _settings.ClockSeconds = on; _settings.Save(); });
+        clockOptions.DropDownItems.Add(seconds);
+        widgets.DropDownItems.Add(clockOptions);
+        widgets.DropDownItems.Add(new ToolStripSeparator());
+
+        var hardware = Toggle("Monitor de hardware", _settings.HardwareEnabled, on => { _settings.HardwareEnabled = on; _settings.Save(); });
+        widgets.DropDownItems.Add(hardware);
+        widgets.DropDownItems.Add(RadioMenu("Posição do monitor de hardware", corners,
+            () => _settings.HardwarePosition, v => { _settings.HardwarePosition = (string)v; _settings.Save(); }));
+        widgets.DropDownItems.Add(new ToolStripSeparator());
+
+        widgets.DropDownItems.Add(RadioMenu("Exibir em",
+            [("Só no monitor principal", false), ("Todos os monitores", true)],
+            () => _settings.WidgetsOnAllMonitors, v => { _settings.WidgetsOnAllMonitors = (bool)v; _settings.Save(); }));
+
+        widgets.DropDownOpening += (_, _) =>
+        {
+            clock.Checked = _settings.ClockEnabled;
+            seconds.Checked = _settings.ClockSeconds;
+            hardware.Checked = _settings.HardwareEnabled;
+        };
+        return widgets;
     }
 
     private void ChooseImage()

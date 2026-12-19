@@ -1,9 +1,10 @@
+using AsciiWall.Audio;
 using AsciiWall.Rendering;
 
 namespace AsciiWall.Effects;
 
 /// <summary>Converte uma foto em arte ASCII e a anima (chuva, onda de luz ou decodificação).</summary>
-internal sealed class PhotoAscii : IEffect
+internal sealed class PhotoAscii : IEffect, IAudioReactive
 {
     // Do mais "vazio" ao mais "denso": a densidade de tinta do caractere representa o brilho.
     private const string Ramp = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
@@ -39,7 +40,12 @@ internal sealed class PhotoAscii : IEffect
     private float _glitchUntil, _nextGlitch;
     private int _glitchRow, _glitchRows, _glitchShift;
 
+    private AudioFrame _audio = AudioFrame.Silent;
+
     public uint Background => 0x000000;
+
+    /// <summary>Graves aceleram a chuva; a foto pulsa de brilho nas batidas.</summary>
+    public void React(AudioFrame audio) => _audio = audio;
 
     public PhotoAscii(string? path, string animation, string style, bool useColors, uint accent)
     {
@@ -204,7 +210,7 @@ internal sealed class PhotoAscii : IEffect
         switch (_animation)
         {
             case Animation.Rain:
-                UpdateRain(fdt);
+                UpdateRain(fdt * (1f + 1.3f * _audio.BassI));
                 break;
             case Animation.Decode:
                 if (_t - _decodeStart > RedecodeEverySeconds) RestartDecode();
@@ -254,6 +260,15 @@ internal sealed class PhotoAscii : IEffect
             case Animation.Rain: DrawRain(canvas); break;
             case Animation.Wave: DrawWave(canvas); break;
             case Animation.Decode: DrawDecode(canvas); break;
+        }
+
+        float pulse = 0.3f * _audio.BeatI + 0.1f * _audio.LevelI;
+        if (pulse > 0.01f)
+        {
+            var chars = canvas.Chars;
+            var colors = canvas.Colors;
+            for (int i = 0; i < chars.Length; i++)
+                if (chars[i] != ' ') colors[i] = ColorUtil.Lerp(colors[i], 0xFFFFFF, pulse);
         }
     }
 
