@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1] - 2026-12-19
+
+### Corrigido
+- Com mais de um monitor, o wallpaper animado aparecia em só um deles: o papel de parede estático do Windows ficava por cima dos demais.
+
 ## [0.1.0] - 2026-12-18
 
 Primeira versão pública.

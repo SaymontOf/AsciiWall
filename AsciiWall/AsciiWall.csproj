@@ -11,7 +11,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>AsciiWall</AssemblyName>
     <RootNamespace>AsciiWall</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Product>AsciiWall</Product>
     <Description>Papéis de parede animados em ASCII para o Windows</Description>
     <Copyright>Copyright (c) 2026 saymont</Copyright>
