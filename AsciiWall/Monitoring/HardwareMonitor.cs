@@ -28,6 +28,7 @@ internal sealed class HardwareMonitor : IDisposable
     private nint _cpu, _gpuEngines, _vram, _diskIdle, _diskBytes, _netDown, _netUp;
     private readonly ulong _vramTotal;
     private readonly GpuSensor? _gpuSensor;
+    private readonly string? _gpuLuid; // "luid_0x00000000_0x00015598", como aparece nos contadores
     private readonly Queue<float> _cpuHist = new(), _gpuHist = new(), _netHist = new();
     private double _netPeak = 1_000_000; // escala do gráfico de rede: acompanha o pico, desce devagar
     private bool _disposed;
@@ -37,7 +38,11 @@ internal sealed class HardwareMonitor : IDisposable
     public HardwareMonitor()
     {
         (_vramTotal, var luid) = MainGpu();
-        if (luid is { } l) _gpuSensor = GpuSensor.Open(l);
+        if (luid is { } l)
+        {
+            _gpuSensor = GpuSensor.Open(l);
+            _gpuLuid = $"luid_0x{(uint)(l >> 32):x8}_0x{(uint)l:x8}";
+        }
         if (Pdh.PdhOpenQuery(null, 0, out _query) == 0)
         {
             _cpu = Add(@"\Processor Information(_Total)\% Processor Utility") ?? Add(@"\Processor(_Total)\% Processor Time") ?? 0;
@@ -74,17 +79,25 @@ internal sealed class HardwareMonitor : IDisposable
                 double diskBytes = Pdh.Single(_diskBytes);
                 double down = Pdh.Sum(_netDown), up = Pdh.Sum(_netUp);
 
-                // Igual ao Gerenciador de Tarefas: soma os processos de cada motor da GPU e fica com o mais ocupado.
+                // Uso da GPU = motor gráfico/de cálculo mais ocupado da placa principal (como o Adrenalin e
+                // o Afterburner). Fica de fora o decodificador de vídeo: é um circuito à parte e alguns
+                // drivers o informam ~100% ocupado durante qualquer vídeo, sem pesar no desempenho.
                 var engines = new Dictionary<string, double>();
                 foreach (var (name, value) in Pdh.Array(_gpuEngines))
                 {
+                    if (_gpuLuid is not null && !name.Contains(_gpuLuid, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!IsRenderEngine(name)) continue;
                     int k = name.IndexOf("_luid", StringComparison.Ordinal);
                     string key = k >= 0 ? name[k..] : name;
                     engines[key] = engines.GetValueOrDefault(key) + value;
                 }
                 float gpu = engines.Count == 0 ? 0f : Math.Clamp((float)engines.Values.Max(), 0f, 100f);
                 ulong vramUsed = 0;
-                foreach (var (_, value) in Pdh.Array(_vram)) vramUsed = Math.Max(vramUsed, (ulong)Math.Max(0, value));
+                foreach (var (name, value) in Pdh.Array(_vram))
+                {
+                    if (_gpuLuid is not null && !name.Contains(_gpuLuid, StringComparison.OrdinalIgnoreCase)) continue;
+                    vramUsed = Math.Max(vramUsed, (ulong)Math.Max(0, value));
+                }
 
                 var mem = new MEMORYSTATUSEX { dwLength = (uint)Marshal.SizeOf<MEMORYSTATUSEX>() };
                 GlobalMemoryStatusEx(ref mem);
@@ -107,6 +120,16 @@ internal sealed class HardwareMonitor : IDisposable
                 Log.Error("Falha ao ler os recursos do sistema", ex);
             }
         }
+    }
+
+    private static bool IsRenderEngine(string instance)
+    {
+        int at = instance.LastIndexOf("engtype_", StringComparison.OrdinalIgnoreCase);
+        if (at < 0) return false;
+        string type = instance[(at + 8)..];
+        return type.StartsWith("3d", StringComparison.OrdinalIgnoreCase)
+            || type.Contains("compute", StringComparison.OrdinalIgnoreCase)
+            || type.Contains("graphics", StringComparison.OrdinalIgnoreCase);
     }
 
     private static void Push(Queue<float> q, float v)
