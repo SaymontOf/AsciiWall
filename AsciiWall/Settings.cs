@@ -24,6 +24,13 @@ internal sealed class Settings
     public string PhotoStyle { get; set; } = "contours"; // ascii | contours | sketch | braille
     public bool PhotoColors { get; set; } = true;        // false = tons da cor de destaque
 
+    // Várias imagens (slideshow). ImagePath acima fica só por compatibilidade com a 0.1.
+    public List<string> ImagePaths { get; set; } = [];
+    public string? SlideshowFolder { get; set; }
+    public int SlideshowSeconds { get; set; } = 300;      // 0 = não troca sozinho
+    public bool SlideshowShuffle { get; set; } = true;
+    public bool SlideshowPerMonitor { get; set; } = true; // cada monitor mostra uma imagem diferente
+
     // Música (captura o som do PC por loopback; nunca o microfone)
     public bool MusicReactive { get; set; } = true;
     public float MusicIntensity { get; set; } = 1f;      // 0.6 suave | 1 normal | 1.6 intensa

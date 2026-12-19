@@ -21,6 +21,9 @@ internal interface IEffect
     void Draw(AsciiCanvas canvas);
 }
 
+/// <summary>O que um efeito pode precisar além das configurações: a playlist de imagens e qual monitor ele é.</summary>
+internal sealed record EffectContext(Playlist Playlist, int Monitor);
+
 /// <summary>Efeito que reage à música. <see cref="React"/> é chamado antes de cada Update.</summary>
 internal interface IAudioReactive
 {
@@ -29,18 +32,18 @@ internal interface IAudioReactive
 
 internal static class EffectRegistry
 {
-    public sealed record Entry(string Id, string Name, Func<Settings, uint, IEffect> Create);
+    public sealed record Entry(string Id, string Name, Func<Settings, uint, EffectContext, IEffect> Create);
 
     public static readonly Entry[] All =
     [
-        new("matrix", "Matrix Rain", (_, accent) => new MatrixRain(accent)),
-        new("fire", "Fogo", (_, _) => new AsciiFire()),
-        new("starfield", "Campo de estrelas", (_, accent) => new Starfield(accent)),
-        new("plasma", "Plasma", (_, accent) => new Plasma(accent)),
-        new("spectrum", "Espectro de áudio", (_, accent) => new Spectrum(accent)),
-        new("photo", "Foto ASCII", (s, accent) => new PhotoAscii(s.ImagePath, s.PhotoAnimation, s.PhotoStyle, s.PhotoColors, accent)),
+        new("matrix", "Matrix Rain", (_, accent, _) => new MatrixRain(accent)),
+        new("fire", "Fogo", (_, _, _) => new AsciiFire()),
+        new("starfield", "Campo de estrelas", (_, accent, _) => new Starfield(accent)),
+        new("plasma", "Plasma", (_, accent, _) => new Plasma(accent)),
+        new("spectrum", "Espectro de áudio", (_, accent, _) => new Spectrum(accent)),
+        new("photo", "Foto ASCII", (s, accent, ctx) => new PhotoAscii(ctx.Playlist, ctx.Monitor, s.PhotoAnimation, s.PhotoStyle, s.PhotoColors, accent)),
     ];
 
-    public static IEffect Create(Settings settings, uint accent) =>
-        (All.FirstOrDefault(e => e.Id == settings.Effect) ?? All[0]).Create(settings, accent);
+    public static IEffect Create(Settings settings, uint accent, EffectContext context) =>
+        (All.FirstOrDefault(e => e.Id == settings.Effect) ?? All[0]).Create(settings, accent, context);
 }

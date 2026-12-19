@@ -22,6 +22,10 @@ internal sealed class WallpaperEngine
     private volatile bool _reinit;
     private uint _accent = 0x00FF66;
     private AudioAnalyzer? _audio;
+    private readonly Playlist _playlist;
+
+    /// <summary>Playlist da Foto ASCII, para o menu (próxima imagem, contagem).</summary>
+    public Playlist Playlist => _playlist;
     private HardwareMonitor? _hardware;
 
     public volatile bool UserPaused;
@@ -29,7 +33,11 @@ internal sealed class WallpaperEngine
 
     public string ModeDescription { get; private set; } = "parado";
 
-    public WallpaperEngine(Settings settings) => _settings = settings;
+    public WallpaperEngine(Settings settings)
+    {
+        _settings = settings;
+        _playlist = new Playlist(settings);
+    }
 
     /// <summary>Precisa ser chamado no thread de UI.</summary>
     public void Start()
@@ -152,6 +160,7 @@ internal sealed class WallpaperEngine
                     audio.Intensity = Math.Clamp(_settings.MusicIntensity, 0.2f, 3f);
                 }
                 AudioFrame effectAudio = _settings.MusicReactive || spectrum ? audio : AudioFrame.Silent;
+                if (!globalPause && _settings.Effect == "photo") _playlist.Update(dt);
 
                 var now = DateTime.Now;
                 bool newSecond = now.Second != lastSecond;
@@ -213,8 +222,9 @@ internal sealed class WallpaperEngine
     {
         var atlas = new GlyphAtlas(_settings.FontName, _settings.FontSize);
         _accent = ColorUtil.Parse(_settings.Accent, 0x00FF66);
-        foreach (var s in _surfaces)
-            s.Setup(atlas, EffectRegistry.Create(_settings, _accent));
+        _playlist.Reload();
+        for (int i = 0; i < _surfaces.Count; i++)
+            _surfaces[i].Setup(atlas, EffectRegistry.Create(_settings, _accent, new EffectContext(_playlist, i)));
         return atlas;
     }
 

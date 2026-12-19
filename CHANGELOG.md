@@ -10,6 +10,11 @@
   - Plasma: fluxo, brilho e tom acompanham volume, graves e agudos.
   - Foto ASCII: a chuva acelera e a foto pulsa de brilho nas batidas.
   - Intensidade ajustável (Suave, Normal, Intensa); segue a troca do dispositivo de áudio padrão.
+- **Várias imagens (slideshow)** na Foto ASCII: escolha vários arquivos ou uma pasta inteira (fotos novas entram sozinhas).
+  - Troca automática de 30 s a 1 h, ordem aleatória ou sequencial, e "Próxima imagem" no menu.
+  - Imagem diferente em cada monitor (opcional).
+  - Transições em ASCII: varredura, do centro para fora, diagonal ou dissolução, com uma frente de caracteres embaralhados.
+  - A próxima imagem é convertida em segundo plano, sem travar a animação.
 - Novo efeito **Espectro de áudio**: barras com marcadores de pico, reflexo e linha de base que acende nas batidas.
 - **Widgets**, com fonte própria proporcional ao monitor (legíveis mesmo com a fonte mínima do efeito):
   - Relógio com dígitos grandes, data por extenso, segundos opcionais; três tamanhos.

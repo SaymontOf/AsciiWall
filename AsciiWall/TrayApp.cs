@@ -143,10 +143,34 @@ internal sealed class TrayApp : ApplicationContext
     {
         var photo = new ToolStripMenuItem("Foto ASCII");
 
-        photo.DropDownItems.Add("Escolher imagem...", null, (_, _) => ChooseImage());
+        photo.DropDownItems.Add("Escolher imagens...", null, (_, _) => ChooseImages(append: false));
+        photo.DropDownItems.Add("Adicionar imagens...", null, (_, _) => ChooseImages(append: true));
+        photo.DropDownItems.Add("Usar uma pasta...", null, (_, _) => ChooseFolder());
 
         var current = new ToolStripMenuItem { Enabled = false };
         photo.DropDownItems.Add(current);
+        var next = new ToolStripMenuItem("Próxima imagem", null, (_, _) => _engine.Playlist.Next());
+        photo.DropDownItems.Add(next);
+        var clear = new ToolStripMenuItem("Limpar lista", null, (_, _) =>
+        {
+            _settings.ImagePaths = [];
+            _settings.ImagePath = null;
+            _settings.SlideshowFolder = null;
+            Apply();
+        });
+        photo.DropDownItems.Add(clear);
+        photo.DropDownItems.Add(new ToolStripSeparator());
+
+        photo.DropDownItems.Add(RadioMenu("Trocar de imagem a cada",
+            [("30 segundos", 30), ("1 minuto", 60), ("5 minutos", 300), ("15 minutos", 900),
+             ("30 minutos", 1800), ("1 hora", 3600), ("Nunca (só pelo menu)", 0)],
+            () => _settings.SlideshowSeconds,
+            v => { _settings.SlideshowSeconds = (int)v; _settings.Save(); }));
+        var shuffle = Toggle("Ordem aleatória", _settings.SlideshowShuffle, on => { _settings.SlideshowShuffle = on; Apply(); });
+        photo.DropDownItems.Add(shuffle);
+        var perMonitor = Toggle("Imagem diferente em cada monitor", _settings.SlideshowPerMonitor,
+            on => { _settings.SlideshowPerMonitor = on; Apply(); });
+        photo.DropDownItems.Add(perMonitor);
         photo.DropDownItems.Add(new ToolStripSeparator());
 
         photo.DropDownItems.Add(RadioMenu("Estilo",
@@ -169,10 +193,17 @@ internal sealed class TrayApp : ApplicationContext
 
         photo.DropDownOpening += (_, _) =>
         {
-            current.Text = string.IsNullOrEmpty(_settings.ImagePath)
-                ? "(nenhuma imagem)"
-                : $"Atual: {Path.GetFileName(_settings.ImagePath)}";
+            int count = _engine.Playlist.Count;
+            string? now = _engine.Playlist.Current(0);
+            string source = string.IsNullOrEmpty(_settings.SlideshowFolder) ? "" : $" (pasta {Path.GetFileName(_settings.SlideshowFolder.TrimEnd('\\'))})";
+            current.Text = count == 0 ? "(nenhuma imagem)"
+                : count == 1 ? $"Atual: {Path.GetFileName(now)}"
+                : $"{count} imagens{source}, atual: {Path.GetFileName(now)}";
+            next.Enabled = count > 1;
+            clear.Enabled = count > 0 || !string.IsNullOrEmpty(_settings.SlideshowFolder);
             colors.Checked = _settings.PhotoColors;
+            shuffle.Checked = _settings.SlideshowShuffle;
+            perMonitor.Checked = _settings.SlideshowPerMonitor;
         };
         return photo;
     }
@@ -218,19 +249,54 @@ internal sealed class TrayApp : ApplicationContext
         return widgets;
     }
 
-    private void ChooseImage()
+    private string LastImageFolder()
+    {
+        string? last = _settings.ImagePaths.LastOrDefault() ?? _settings.ImagePath;
+        return !string.IsNullOrEmpty(last) && Directory.Exists(Path.GetDirectoryName(last))
+            ? Path.GetDirectoryName(last)!
+            : Environment.GetFolderPath(Environment.SpecialFolder.MyPictures);
+    }
+
+    private void ChooseImages(bool append)
     {
         using var dialog = new OpenFileDialog
         {
-            Title = "Escolha uma imagem para transformar em ASCII",
+            Title = append ? "Adicionar imagens à lista" : "Escolha uma ou mais imagens (Ctrl ou Shift para várias)",
             Filter = "Imagens|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|Todos os arquivos|*.*",
-            InitialDirectory = string.IsNullOrEmpty(_settings.ImagePath)
-                ? Environment.GetFolderPath(Environment.SpecialFolder.MyPictures)
-                : Path.GetDirectoryName(_settings.ImagePath),
+            Multiselect = true,
+            InitialDirectory = LastImageFolder(),
         };
         if (dialog.ShowDialog() != DialogResult.OK) return;
 
-        _settings.ImagePath = dialog.FileName;
+        var list = append ? new List<string>(_settings.ImagePaths) : [];
+        if (append && list.Count == 0 && !string.IsNullOrEmpty(_settings.ImagePath)) list.Add(_settings.ImagePath);
+        foreach (var f in dialog.FileNames)
+            if (!list.Contains(f, StringComparer.OrdinalIgnoreCase)) list.Add(f);
+        _settings.ImagePaths = list;
+        _settings.ImagePath = null; // a lista substitui o campo antigo
+        if (!append) _settings.SlideshowFolder = null;
+        _settings.Effect = "photo";
+        Apply();
+    }
+
+    private void ChooseFolder()
+    {
+        using var dialog = new FolderBrowserDialog
+        {
+            Description = "Escolha uma pasta: todas as imagens dela entram no slideshow (fotos novas entram sozinhas)",
+            UseDescriptionForTitle = true,
+            InitialDirectory = _settings.SlideshowFolder ?? LastImageFolder(),
+        };
+        if (dialog.ShowDialog() != DialogResult.OK) return;
+
+        int found = Directory.EnumerateFiles(dialog.SelectedPath)
+            .Count(p => Playlist.Extensions.Contains(Path.GetExtension(p).ToLowerInvariant()));
+        if (found == 0)
+        {
+            _tray.ShowBalloonTip(4000, "AsciiWall", "Essa pasta não tem imagens (JPG, PNG, BMP, GIF ou TIFF).", ToolTipIcon.Warning);
+            return;
+        }
+        _settings.SlideshowFolder = dialog.SelectedPath;
         _settings.Effect = "photo";
         Apply();
     }

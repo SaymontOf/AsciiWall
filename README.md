@@ -4,7 +4,7 @@ Papéis de parede animados em ASCII para o Windows, rodando atrás dos ícones d
 
 ## Recursos
 
-- **Efeitos:** Matrix Rain, Fogo, Campo de estrelas, Plasma, **Espectro de áudio** e **Foto ASCII** (converte qualquer imagem em ASCII animado: chuva, onda de luz ou decodificação).
+- **Efeitos:** Matrix Rain, Fogo, Campo de estrelas, Plasma, **Espectro de áudio** e **Foto ASCII** (converte imagens em ASCII animado: chuva, onda de luz ou decodificação; aceita várias imagens ou uma pasta, em slideshow com transições).
 - **Reação à música:** os efeitos acompanham o som que está tocando no PC (graves, volume e batidas). Usa a captura *loopback* do Windows: o mesmo som que vai para os alto-falantes, nunca o microfone, e nada é gravado.
 - **Widgets:** relógio com dígitos grandes e data por extenso; monitor de hardware com CPU, RAM, GPU, VRAM, disco, rede e tempo ligado (contadores do Windows, sem precisar de administrador).
 - **Reação ao mouse:** lanterna, ondas ou lupa seguindo o cursor; clique no desktop dispara uma onda.

@@ -14,7 +14,17 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
     public enum Animation { Rain, Wave, Decode }
     public enum Style { Ascii, Contours, Sketch, Braille }
 
-    private readonly string? _path;
+    private const float TransitionSeconds = 2.6f;
+    private const float FrontWidth = 0.07f;
+
+    /// <summary>Grade pronta de uma imagem (caractere e cor por célula).</summary>
+    private sealed record Grid(char[] Chars, uint[] Colors);
+
+    /// <summary>O GDI+ não aceita duas leituras do mesmo Bitmap ao mesmo tempo, e o cache de imagens é compartilhado.</summary>
+    private static readonly object BuildLock = new();
+
+    private readonly Playlist _playlist;
+    private readonly int _monitor;
     private readonly Animation _animation;
     private readonly Style _style;
     private readonly bool _useColors;
@@ -23,7 +33,17 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
     private uint _seed = 0x9E3779B9;
 
     private int _cols, _rows;
+    private Size _cell;
     private bool _hasImage;
+
+    // Slideshow
+    private string? _currentPath, _pendingPath;
+    private int _seenVersion, _generation, _pendingGeneration;
+    private Task<Grid?>? _pending;
+    private Grid? _next;
+    private bool _transitioning;
+    private float _transStart;
+    private float[] _threshold = [];
     private char[] _chars = [];
     private uint[] _colors = [];
     private float _t;
@@ -47,9 +67,10 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
     /// <summary>Graves aceleram a chuva; a foto pulsa de brilho nas batidas.</summary>
     public void React(AudioFrame audio) => _audio = audio;
 
-    public PhotoAscii(string? path, string animation, string style, bool useColors, uint accent)
+    public PhotoAscii(Playlist playlist, int monitor, string animation, string style, bool useColors, uint accent)
     {
-        _path = path;
+        _playlist = playlist;
+        _monitor = monitor;
         _style = style switch
         {
             "ascii" => Style.Ascii,
@@ -72,32 +93,24 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
     {
         _cols = cols;
         _rows = rows;
+        _cell = cell;
         _t = 0;
         int n = cols * rows;
-        _chars = new char[n];
-        _colors = new uint[n];
 
-        var bitmap = ImageSampler.Load(_path);
-        _hasImage = bitmap is not null;
-        if (bitmap is not null)
-        {
-            var sample = ImageSampler.ToGrid(bitmap, cols, rows, cell);
-            for (int i = 0; i < n; i++)
-            {
-                // Gama < 1 clareia os meios-tons: em ASCII a "tinta" já é rala, então fotos tendem a escurecer.
-                float l = MathF.Pow(sample.Luma[i], 0.8f);
-                _colors[i] = _useColors ? Vivid(sample.Rgb[i], l) : ColorUtil.Scale(_accent, 0.45f + 0.55f * l);
-                if (_style is Style.Ascii or Style.Contours)
-                    _chars[i] = l < 0.03f ? ' ' : Ramp[Math.Clamp((int)(l * (Ramp.Length - 1)), 1, Ramp.Length - 1)];
-                else
-                    _chars[i] = ' ';
-            }
+        // Grade nova invalida conversões em andamento e transições do tamanho antigo.
+        _generation++;
+        _pending = null;
+        _transitioning = false;
+        _next = null;
+        _threshold = new float[n];
 
-            if (_style == Style.Braille)
-                BuildBraille(bitmap, cols, rows, cell);
-            else if (_style is Style.Contours or Style.Sketch)
-                ApplyContours(bitmap, cols, rows, cell);
-        }
+        _seenVersion = _playlist.Version;
+        _currentPath = _playlist.Current(_monitor);
+        var grid = BuildGrid(_currentPath, cols, rows, cell);
+        _hasImage = grid is not null;
+        _chars = grid?.Chars ?? new char[n];
+        _colors = grid?.Colors ?? new uint[n];
+        if (grid is null) Array.Fill(_chars, ' ');
 
         _light = new float[n];
         _dropY = new float[cols];
@@ -109,17 +122,156 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
         RestartDecode();
     }
 
+    /// <summary>
+    /// Converte uma imagem na grade de caracteres do estilo atual. Pode rodar fora do thread de
+    /// render (troca do slideshow): só lê campos imutáveis. Retorna null se a imagem não abrir.
+    /// </summary>
+    private Grid? BuildGrid(string? path, int cols, int rows, Size cell)
+    {
+        lock (BuildLock)
+        {
+            var bitmap = ImageSampler.Load(path);
+            if (bitmap is null) return null;
+
+            int n = cols * rows;
+            var chars = new char[n];
+            var colors = new uint[n];
+            var sample = ImageSampler.ToGrid(bitmap, cols, rows, cell);
+            for (int i = 0; i < n; i++)
+            {
+                // Gama < 1 clareia os meios-tons: em ASCII a "tinta" já é rala, então fotos tendem a escurecer.
+                float l = MathF.Pow(sample.Luma[i], 0.8f);
+                colors[i] = _useColors ? Vivid(sample.Rgb[i], l) : ColorUtil.Scale(_accent, 0.45f + 0.55f * l);
+                if (_style is Style.Ascii or Style.Contours)
+                    chars[i] = l < 0.03f ? ' ' : Ramp[Math.Clamp((int)(l * (Ramp.Length - 1)), 1, Ramp.Length - 1)];
+                else
+                    chars[i] = ' ';
+            }
+
+            if (_style == Style.Braille)
+                BuildBraille(bitmap, cols, rows, cell, chars);
+            else if (_style is Style.Contours or Style.Sketch)
+                ApplyContours(bitmap, cols, rows, cell, chars, colors);
+            return new Grid(chars, colors);
+        }
+    }
+
     /// <summary>Sobrepõe caracteres de contorno (<c>- | / \</c>) onde a foto tem bordas fortes.</summary>
-    private void ApplyContours(Bitmap bitmap, int cols, int rows, Size cell)
+    private void ApplyContours(Bitmap bitmap, int cols, int rows, Size cell, char[] chars, uint[] colors)
     {
         var edges = EdgeDetector.Detect(bitmap, cols, rows, cell);
         for (int i = 0; i < edges.Length; i++)
         {
             if (edges[i] == '\0') continue;
-            _chars[i] = edges[i];
+            chars[i] = edges[i];
             // Contorno sempre legível, mesmo em regiões escuras da foto.
-            uint baseColor = _style == Style.Sketch && !_useColors ? _accent : _colors[i];
-            _colors[i] = ColorUtil.Lerp(baseColor, 0xFFFFFF, 0.35f);
+            uint baseColor = _style == Style.Sketch && !_useColors ? _accent : colors[i];
+            colors[i] = ColorUtil.Lerp(baseColor, 0xFFFFFF, 0.35f);
+        }
+    }
+
+    // ───────────────────────── Slideshow ─────────────────────────
+
+    /// <summary>Segue a playlist: converte a próxima imagem em segundo plano e, quando pronta, faz a transição.</summary>
+    private void UpdateSlideshow()
+    {
+        if (_pending is null && !_transitioning && _playlist.Version != _seenVersion)
+        {
+            _seenVersion = _playlist.Version;
+            string? path = _playlist.Current(_monitor);
+            if (path != _currentPath)
+            {
+                int cols = _cols, rows = _rows;
+                Size cell = _cell;
+                _pendingPath = path;
+                _pendingGeneration = _generation;
+                _pending = Task.Run(() => BuildGrid(path, cols, rows, cell));
+            }
+        }
+
+        if (_pending is { IsCompleted: true } task)
+        {
+            _pending = null;
+            Grid? grid = task.IsCompletedSuccessfully ? task.Result : null;
+            if (_pendingGeneration != _generation) return; // a grade mudou de tamanho no meio do caminho
+            _currentPath = _pendingPath;
+            if (grid is null) return; // imagem que não abre: fica a atual
+
+            if (!_hasImage)
+            {
+                _chars = grid.Chars;
+                _colors = grid.Colors;
+                _hasImage = true;
+                RestartDecode();
+            }
+            else
+            {
+                StartTransition(grid);
+            }
+        }
+
+        if (_transitioning && _next is not null)
+        {
+            float p = Progress();
+            for (int i = 0; i < _threshold.Length; i++)
+            {
+                if (_threshold[i] > p) continue;
+                _chars[i] = _next.Chars[i];
+                _colors[i] = _next.Colors[i];
+            }
+            if (p >= 1f + FrontWidth)
+            {
+                _transitioning = false;
+                _chars = _next.Chars;
+                _colors = _next.Colors;
+                _next = null;
+            }
+        }
+    }
+
+    private float Progress() => (_t - _transStart) / TransitionSeconds * (1f + FrontWidth);
+
+    /// <summary>Escolhe um desenho de transição: varredura, do centro para fora, diagonal ou dissolução.</summary>
+    private void StartTransition(Grid next)
+    {
+        // As grades de destino não podem ser as mesmas arrays exibidas: copia a atual antes de misturar.
+        _chars = (char[])_chars.Clone();
+        _colors = (uint[])_colors.Clone();
+        _next = next;
+        _transStart = _t;
+        _transitioning = true;
+
+        int mode = (int)(Rand() * 4);
+        float cx = _cols / 2f, cy = _rows / 2f;
+        float aspect = _cell.Height / (float)Math.Max(1, _cell.Width);
+        float maxR = MathF.Sqrt(cx * cx + cy * aspect * (cy * aspect));
+        for (int y = 0; y < _rows; y++)
+        {
+            for (int x = 0; x < _cols; x++)
+            {
+                float shape = mode switch
+                {
+                    0 => y / (float)_rows,                                                       // de cima para baixo
+                    1 => MathF.Sqrt((x - cx) * (x - cx) + (y - cy) * aspect * ((y - cy) * aspect)) / maxR, // do centro
+                    2 => x / (float)_cols * 0.7f + y / (float)_rows * 0.3f,                      // diagonal
+                    _ => Rand(),                                                                 // dissolução
+                };
+                _threshold[y * _cols + x] = Math.Clamp(shape * 0.85f + Rand() * 0.15f, 0f, 1f);
+            }
+        }
+    }
+
+    /// <summary>A "frente" da transição: caracteres embaralhados e brilhantes onde a imagem está sendo trocada.</summary>
+    private void DrawTransitionFront(AsciiCanvas canvas)
+    {
+        float p = Progress();
+        for (int i = 0; i < _threshold.Length; i++)
+        {
+            float d = p - _threshold[i];
+            if (d < -FrontWidth * 0.4f || d > FrontWidth) continue;
+            float k = 1f - MathF.Abs(d) / FrontWidth; // 1 no centro da frente
+            if (Rand() > 0.35f + 0.6f * k) continue;
+            canvas.Set(i % _cols, i / _cols, RandomNoise(), ColorUtil.Lerp(_accent, 0xFFFFFF, 0.3f + 0.6f * k));
         }
     }
 
@@ -127,7 +279,7 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
     /// Braille: cada célula tem 2x4 pontos. A foto é amostrada nessa resolução (8x a do ASCII) e
     /// binarizada com pontilhado Floyd–Steinberg, que preserva os tons espalhando o erro de arredondamento.
     /// </summary>
-    private void BuildBraille(Bitmap bitmap, int cols, int rows, Size cell)
+    private static void BuildBraille(Bitmap bitmap, int cols, int rows, Size cell, char[] chars)
     {
         int w = cols * 2, h = rows * 4;
         var luma = ImageSampler.ToGrid(bitmap, w, h, new SizeF(cols * cell.Width, rows * cell.Height)).Luma;
@@ -168,7 +320,7 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
                 for (int dx = 0; dx < 2; dx++)
                     for (int dy = 0; dy < 4; dy++)
                         if (on[(cy * 4 + dy) * w + cx * 2 + dx]) bits |= GlyphAtlas.BrailleBits[dx, dy];
-                _chars[cy * cols + cx] = bits == 0 ? ' ' : (char)(GlyphAtlas.BrailleBase + bits);
+                chars[cy * cols + cx] = bits == 0 ? ' ' : (char)(GlyphAtlas.BrailleBase + bits);
             }
         }
     }
@@ -206,6 +358,7 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
     {
         float fdt = (float)dt;
         _t += fdt;
+        UpdateSlideshow();
 
         switch (_animation)
         {
@@ -270,6 +423,8 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
             for (int i = 0; i < chars.Length; i++)
                 if (chars[i] != ' ') colors[i] = ColorUtil.Lerp(colors[i], 0xFFFFFF, pulse);
         }
+
+        if (_transitioning) DrawTransitionFront(canvas);
     }
 
     private void DrawRain(AsciiCanvas canvas)
@@ -386,7 +541,7 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
             "Nenhuma imagem selecionada.",
             "",
             "Clique com o botão direito no ícone >_ da bandeja",
-            "e escolha: Foto ASCII > Escolher imagem...",
+            "e escolha: Foto ASCII > Escolher imagens...",
         ];
         int top = _rows / 2 - lines.Length / 2;
         for (int l = 0; l < lines.Length; l++)
