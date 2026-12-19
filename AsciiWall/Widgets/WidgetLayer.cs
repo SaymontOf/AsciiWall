@@ -13,7 +13,8 @@ internal static class WidgetLayer
 {
     private static readonly CultureInfo PtBr = CultureInfo.GetCultureInfo("pt-BR");
     private const int MarginX = 4, MarginY = 2;
-    private const int PanelWidth = 47;
+    /// <summary>Largura mínima comum: todos os widgets usam a largura do mais largo (pelo menos esta).</summary>
+    private const int BaseWidth = 58;
 
     /// <summary>Desenha os widgets ativos e devolve as áreas (em células) que devem ser escurecidas.</summary>
     public static List<Rectangle> Draw(AsciiCanvas canvas, Rectangle safe, Settings s, HardwareSnapshot? hw, DateTime now, uint accent,
@@ -22,25 +23,30 @@ internal static class WidgetLayer
         var areas = new List<Rectangle>();
         if (safe.Width < 10 || safe.Height < 5) return areas;
 
+        // Todos os widgets com a mesma largura: a do mais largo (o relógio grande pode passar da base).
+        // A base não depende de o "Tocando agora" estar visível, para nada mudar de tamanho quando a música para.
+        var clock = s.ClockEnabled ? new ClockLayout(canvas, safe, s, now, accent) : null;
+        int width = Math.Min(Math.Max(BaseWidth, clock?.Width ?? 0), Math.Max(BaseWidth, safe.Width - 2 * MarginX));
+
         var widgets = new List<(string Pos, Size Size, Action<int, int> Paint)>();
-        if (s.ClockEnabled)
+        if (clock is not null)
         {
-            var clock = new ClockLayout(canvas, safe, s, now, accent);
+            clock.Width = width;
             widgets.Add((s.ClockPosition, clock.Size, clock.Paint));
         }
         if (s.HardwareEnabled)
         {
-            var lines = HardwareLines(hw, accent);
-            widgets.Add((s.HardwarePosition, new Size(PanelWidth, lines.Count + 2),
-                (x, y) => PaintPanel(canvas, x, y, lines, accent)));
+            var lines = HardwareLines(hw, accent, width);
+            widgets.Add((s.HardwarePosition, new Size(width, lines.Count + 2),
+                (x, y) => PaintPanel(canvas, x, y, lines, accent, width)));
         }
 
         if (s.NowPlayingEnabled && playing is not null)
         {
             var np = playing;
             var frame = audio ?? AudioFrame.Silent;
-            widgets.Add((s.NowPlayingPosition, new Size(NowPlayingWidth, NowPlayingHeight),
-                (x, y) => PaintNowPlaying(canvas, x, y, np, frame, accent)));
+            widgets.Add((s.NowPlayingPosition, new Size(width, NowPlayingHeight),
+                (x, y) => PaintNowPlaying(canvas, x, y, np, frame, accent, width)));
         }
 
         // Widgets no mesmo canto são empilhados, o primeiro encostado na borda.
@@ -105,7 +111,9 @@ internal static class WidgetLayer
         private readonly string _digits, _date;
         private readonly int _scale, _digitCols, _digitRows;
         private readonly uint _accent;
-        public Size Size { get; }
+        /// <summary>Largura ocupada; começa na natural e pode ser alargada para acompanhar os outros widgets.</summary>
+        public int Width { get; set; }
+        public Size Size => new(Width, _digitRows + 2);
 
         public ClockLayout(AsciiCanvas canvas, Rectangle safe, Settings s, DateTime now, uint accent)
         {
@@ -123,7 +131,7 @@ internal static class WidgetLayer
             _scale = Math.Clamp((int)MathF.Round(safe.Width * fraction / basePixels), 1, 8);
             _digitCols = BigFont.Measure(_digits) * _scale;
             _digitRows = (BigFont.Height * _scale + 1) / 2;
-            Size = new Size(Math.Max(_digitCols, _date.Length), _digitRows + 2);
+            Width = Math.Max(_digitCols, _date.Length);
         }
 
         public void Paint(int x, int y)
@@ -160,12 +168,12 @@ internal static class WidgetLayer
 
     // ───────────────────────── Tocando agora ─────────────────────────
 
-    private const int NowPlayingWidth = 58, NowPlayingHeight = 12;
+    private const int NowPlayingHeight = 12;
     private const int CoverCols = NowPlayingMonitor.CoverSize, CoverRows = NowPlayingMonitor.CoverSize / 2;
 
-    private static void PaintNowPlaying(AsciiCanvas canvas, int x, int y, NowPlaying np, AudioFrame audio, uint accent)
+    private static void PaintNowPlaying(AsciiCanvas canvas, int x, int y, NowPlaying np, AudioFrame audio, uint accent, int width)
     {
-        int w = NowPlayingWidth;
+        int w = width;
         uint frame = ColorUtil.Scale(accent, 0.5f);
         uint bright = ColorUtil.Lerp(accent, 0xFFFFFF, 0.7f);
         uint value = 0xE8E8E8;
@@ -281,12 +289,13 @@ internal static class WidgetLayer
 
     private readonly record struct Segment(string Text, uint Color);
 
-    private static List<List<Segment>> HardwareLines(HardwareSnapshot? hw, uint accent)
+    private static List<List<Segment>> HardwareLines(HardwareSnapshot? hw, uint accent, int width)
     {
         uint label = ColorUtil.Lerp(accent, 0xFFFFFF, 0.25f);
         uint value = 0xE8E8E8;
         uint dim = ColorUtil.Scale(accent, 0.55f);
         var lines = new List<List<Segment>>();
+        int barWidth = Math.Max(8, width - 4 - 6 - 7 - 14);
 
         if (hw is null)
         {
@@ -297,7 +306,7 @@ internal static class WidgetLayer
         List<Segment> Meter(string name, float pct, string extra, uint extraColor) =>
         [
             new(name.PadRight(6), label),
-            .. Bar(pct, accent),
+            .. Bar(pct, accent, barWidth),
             new($" {pct,3:0}%  ", value),
             new(extra, extraColor),
         ];
@@ -316,17 +325,17 @@ internal static class WidgetLayer
             new("REDE  ", label),
             new("↓ ", accent), new(Rate(hw.NetDownPerSec).PadRight(10), value),
             new("↑ ", accent), new(Rate(hw.NetUpPerSec).PadRight(10), value),
-            .. Spark(hw.NetHistory, accent, 13),
+            .. Spark(hw.NetHistory, accent, Math.Max(4, width - 4 - 30)),
         ]);
         var up = hw.Uptime;
         lines.Add([new("LIGADO ", label), new(up.TotalDays >= 1 ? $"{(int)up.TotalDays}d {up.Hours:00}h {up.Minutes:00}m" : $"{up.Hours}h {up.Minutes:00}m", dim)]);
         return lines;
     }
 
-    private static void PaintPanel(AsciiCanvas canvas, int x, int y, List<List<Segment>> lines, uint accent)
+    private static void PaintPanel(AsciiCanvas canvas, int x, int y, List<List<Segment>> lines, uint accent, int width)
     {
         uint frame = ColorUtil.Scale(accent, 0.5f);
-        int w = PanelWidth;
+        int w = width;
         const string title = " SISTEMA ";
         canvas.Set(x, y, '╭', frame);
         canvas.Set(x + 1, y, '─', frame);
