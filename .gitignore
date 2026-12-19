@@ -1,0 +1,17 @@
+# Build
+bin/
+obj/
+publish/
+*.user
+*.suo
+
+# IDEs
+.vs/
+.vscode/
+.idea/
+*.DotSettings.user
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store

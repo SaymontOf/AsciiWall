@@ -1,0 +1,57 @@
+using System.Text.Json;
+
+namespace AsciiWall;
+
+internal sealed class Settings
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
+
+    public string Effect { get; set; } = "matrix";
+    public string FontName { get; set; } = "Consolas";
+    public float FontSize { get; set; } = 16;
+    public int Fps { get; set; } = 30;
+    public string Accent { get; set; } = "#00FF66";
+    public bool PauseOnFullscreen { get; set; } = true;
+    public bool PauseOnBattery { get; set; } = false;
+
+    // Reação ao mouse (lida a cada quadro: mudar não reinicia a animação)
+    public string MouseEffect { get; set; } = "glow"; // off | glow | ripples | lens
+    public float MouseRadius { get; set; } = 14;      // raio em células
+
+    // Foto ASCII
+    public string? ImagePath { get; set; }
+    public string PhotoAnimation { get; set; } = "rain"; // rain | wave | decode
+    public bool PhotoColors { get; set; } = true;        // false = tons da cor de destaque
+
+    public static string Folder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AsciiWall");
+
+    private static string FilePath => Path.Combine(Folder, "settings.json");
+
+    public static Settings Load()
+    {
+        try
+        {
+            if (File.Exists(FilePath))
+                return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath), JsonOptions) ?? new Settings();
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Não foi possível ler settings.json; usando padrões", ex);
+        }
+        return new Settings();
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            File.WriteAllText(FilePath, JsonSerializer.Serialize(this, JsonOptions));
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Não foi possível salvar settings.json", ex);
+        }
+    }
+}
