@@ -179,6 +179,11 @@ internal sealed class TrayApp : ApplicationContext
             () => _settings.PhotoStyle,
             v => { _settings.PhotoStyle = (string)v; _settings.Effect = "photo"; Apply(); }));
 
+        photo.DropDownItems.Add(RadioMenu("Enquadramento",
+            [("Ajustar (imagem inteira, centralizada)", "fit"), ("Preencher (cobre a tela, corta as bordas)", "fill")],
+            () => _settings.PhotoFit,
+            v => { _settings.PhotoFit = (string)v; _settings.Effect = "photo"; Apply(); }));
+
         photo.DropDownItems.Add(RadioMenu("Animação",
             [("Chuva", "rain"), ("Onda de luz", "wave"), ("Decodificação", "decode")],
             () => _settings.PhotoAnimation,

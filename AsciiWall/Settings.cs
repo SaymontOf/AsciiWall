@@ -23,6 +23,7 @@ internal sealed class Settings
     public string PhotoAnimation { get; set; } = "rain"; // rain | wave | decode
     public string PhotoStyle { get; set; } = "contours"; // ascii | contours | sketch | braille
     public bool PhotoColors { get; set; } = true;        // false = tons da cor de destaque
+    public string PhotoFit { get; set; } = "fit";        // fit = inteira e centralizada | fill = cobre a tela, cortando
 
     // Várias imagens (slideshow). ImagePath acima fica só por compatibilidade com a 0.1.
     public List<string> ImagePaths { get; set; } = [];

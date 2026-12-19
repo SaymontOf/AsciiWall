@@ -224,7 +224,7 @@ internal sealed class WallpaperEngine
         _accent = ColorUtil.Parse(_settings.Accent, 0x00FF66);
         _playlist.Reload();
         for (int i = 0; i < _surfaces.Count; i++)
-            _surfaces[i].Setup(atlas, EffectRegistry.Create(_settings, _accent, new EffectContext(_playlist, i)));
+            _surfaces[i].Setup(atlas, EffectRegistry.Create(_settings, _accent, new EffectContext(_playlist, i, _surfaces[i].SafeCells(atlas))));
         return atlas;
     }
 

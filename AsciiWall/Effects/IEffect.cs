@@ -21,8 +21,11 @@ internal interface IEffect
     void Draw(AsciiCanvas canvas);
 }
 
-/// <summary>O que um efeito pode precisar além das configurações: a playlist de imagens e qual monitor ele é.</summary>
-internal sealed record EffectContext(Playlist Playlist, int Monitor);
+/// <summary>
+/// O que um efeito pode precisar além das configurações: a playlist de imagens, qual monitor ele é e
+/// a área visível em células (sem a barra de tarefas).
+/// </summary>
+internal sealed record EffectContext(Playlist Playlist, int Monitor, Rectangle SafeCells);
 
 /// <summary>Efeito que reage à música. <see cref="React"/> é chamado antes de cada Update.</summary>
 internal interface IAudioReactive
@@ -41,7 +44,7 @@ internal static class EffectRegistry
         new("starfield", "Campo de estrelas", (_, accent, _) => new Starfield(accent)),
         new("plasma", "Plasma", (_, accent, _) => new Plasma(accent)),
         new("spectrum", "Espectro de áudio", (_, accent, _) => new Spectrum(accent)),
-        new("photo", "Foto ASCII", (s, accent, ctx) => new PhotoAscii(ctx.Playlist, ctx.Monitor, s.PhotoAnimation, s.PhotoStyle, s.PhotoColors, accent)),
+        new("photo", "Foto ASCII", (s, accent, ctx) => new PhotoAscii(ctx.Playlist, ctx.Monitor, s.PhotoAnimation, s.PhotoStyle, s.PhotoColors, accent, s.PhotoFit != "fill", ctx.SafeCells)),
     ];
 
     public static IEffect Create(Settings settings, uint accent, EffectContext context) =>

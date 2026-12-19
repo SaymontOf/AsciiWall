@@ -25,6 +25,8 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
 
     private readonly Playlist _playlist;
     private readonly int _monitor;
+    private readonly bool _fit;
+    private readonly Rectangle _safe;
     private readonly Animation _animation;
     private readonly Style _style;
     private readonly bool _useColors;
@@ -67,10 +69,12 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
     /// <summary>Graves aceleram a chuva; a foto pulsa de brilho nas batidas.</summary>
     public void React(AudioFrame audio) => _audio = audio;
 
-    public PhotoAscii(Playlist playlist, int monitor, string animation, string style, bool useColors, uint accent)
+    public PhotoAscii(Playlist playlist, int monitor, string animation, string style, bool useColors, uint accent, bool fit, Rectangle safeCells)
     {
         _playlist = playlist;
         _monitor = monitor;
+        _fit = fit;
+        _safe = safeCells;
         _style = style switch
         {
             "ascii" => Style.Ascii,
@@ -132,7 +136,35 @@ internal sealed class PhotoAscii : IEffect, IAudioReactive
         {
             var bitmap = ImageSampler.Load(path);
             if (bitmap is null) return null;
+            if (!_fit) return BuildArea(bitmap, cols, rows, cell);
 
+            // Ajustar: a imagem inteira, centralizada na área visível (acima da barra de tarefas),
+            // sem cortar; o resto da tela fica vazio e a animação continua nele.
+            var area = Rectangle.Intersect(_safe, new Rectangle(0, 0, cols, rows));
+            if (area.Width < 4 || area.Height < 4) area = new Rectangle(0, 0, cols, rows);
+            float scale = Math.Min(area.Width * cell.Width / (float)bitmap.Width, area.Height * cell.Height / (float)bitmap.Height);
+            int iw = Math.Clamp((int)MathF.Round(bitmap.Width * scale / cell.Width), 1, area.Width);
+            int ih = Math.Clamp((int)MathF.Round(bitmap.Height * scale / cell.Height), 1, area.Height);
+            var inner = BuildArea(bitmap, iw, ih, cell);
+            if (iw == cols && ih == rows) return inner;
+
+            int ox = area.X + (area.Width - iw) / 2, oy = area.Y + (area.Height - ih) / 2;
+            var chars = new char[cols * rows];
+            var colors = new uint[cols * rows];
+            Array.Fill(chars, ' ');
+            for (int y = 0; y < ih; y++)
+            {
+                Array.Copy(inner.Chars, y * iw, chars, (oy + y) * cols + ox, iw);
+                Array.Copy(inner.Colors, y * iw, colors, (oy + y) * cols + ox, iw);
+            }
+            return new Grid(chars, colors);
+        }
+    }
+
+    /// <summary>Converte a imagem numa grade cols x rows que ela cobre inteira (recortando o centro se a proporção diferir).</summary>
+    private Grid BuildArea(Bitmap bitmap, int cols, int rows, Size cell)
+    {
+        {
             int n = cols * rows;
             var chars = new char[n];
             var colors = new uint[n];
