@@ -59,6 +59,11 @@ No desktop "elevado", `SHELLDLL_DefView` e `WorkerW` são filhos do `Progman`. P
 - `ASCIIWALL_DIAG=plain` ou `layered`: mostra a animação numa janela flutuante comum, sem encaixar no desktop.
 - `ASCIIWALL_FAKEMOUSE=x,y,raio`: cursor simulado para testar a reação ao mouse.
 
+## Créditos
+
+- **saymont**: idealização, direção do projeto e testes.
+- **Claude** (Anthropic): desenvolvimento em parceria, via [Claude Code](https://claude.com/claude-code).
+
 ## Licença
 
 [MIT](LICENSE)
