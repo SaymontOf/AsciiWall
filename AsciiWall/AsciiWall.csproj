@@ -12,6 +12,15 @@
     <AssemblyName>AsciiWall</AssemblyName>
     <RootNamespace>AsciiWall</RootNamespace>
     <Version>0.1.0</Version>
+    <Product>AsciiWall</Product>
+    <Description>Papéis de parede animados em ASCII para o Windows</Description>
+    <Copyright>Copyright (c) 2026 saymont</Copyright>
+  </PropertyGroup>
+
+  <!-- Builds reprodutíveis e sem caminhos da máquina de quem compilou embutidos nos binários. -->
+  <PropertyGroup>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=AsciiWall</PathMap>
   </PropertyGroup>
 
   <ItemGroup>

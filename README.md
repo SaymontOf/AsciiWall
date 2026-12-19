@@ -9,9 +9,20 @@ Papéis de parede animados em ASCII para o Windows, rodando atrás dos ícones d
 - Um wallpaper por monitor, pausa automática (tela cheia/maximizado, tela bloqueada, bateria), recuperação quando o Explorer reinicia.
 - Controle pelo ícone `>_` na bandeja do sistema.
 
+## Download
+
+Baixe a versão mais recente em **Releases**:
+
+- `AsciiWall-0.1.0-win-x64.zip`: executável único, roda sem instalar nada.
+- `AsciiWall-0.1.0-win-x64-framework.zip`: bem menor, mas exige o [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+Extraia e execute `AsciiWall.exe`. O ícone `>_` aparece na bandeja do sistema (perto do relógio).
+
+> O executável não é assinado digitalmente, então o Windows SmartScreen pode mostrar um aviso na primeira execução: clique em "Mais informações" e depois em "Executar assim mesmo".
+
 ## Requisitos
 
-- Windows 10 ou 11 (testado no Windows 11 build 26300, desktop "elevado" do 24H2+)
+- Windows 10 ou 11 (testado no Windows 11 24H2+, desktop "elevado")
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) para compilar
 
 ## Compilar e rodar
@@ -47,3 +58,7 @@ No desktop "elevado", `SHELLDLL_DefView` e `WorkerW` são filhos do `Progman`. P
 
 - `ASCIIWALL_DIAG=plain` ou `layered`: mostra a animação numa janela flutuante comum, sem encaixar no desktop.
 - `ASCIIWALL_FAKEMOUSE=x,y,raio`: cursor simulado para testar a reação ao mouse.
+
+## Licença
+
+[MIT](LICENSE)

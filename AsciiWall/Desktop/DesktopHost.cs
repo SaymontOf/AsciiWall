@@ -83,7 +83,7 @@ internal sealed class DesktopHost
         if (Win32.SetParent(hwnd, Parent) == 0)
             throw new InvalidOperationException($"SetParent falhou (erro {System.Runtime.InteropServices.Marshal.GetLastWin32Error()}).");
 
-        // Layered + alfa 255 DEPOIS de virar filha. Testado na build 26300: aplicado antes do
+        // Layered + alfa 255 DEPOIS de virar filha. Testado no Windows 11 24H2+: aplicado antes do
         // SetParent, o DWM nunca compõe a janela dentro do Progman (fica invisível mesmo no topo).
         MakeLayered(hwnd);
 
