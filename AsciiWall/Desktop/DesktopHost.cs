@@ -94,9 +94,11 @@ internal sealed class DesktopHost
         if (InsertAfter == 0) flags |= Win32.SWP_NOZORDER;
         Win32.SetWindowPos(hwnd, InsertAfter, origin.X, origin.Y, screenBounds.Width, screenBounds.Height, flags);
 
-        // Garante que a imagem estática fique abaixo da nossa janela.
+        // Garante que a imagem estática fique abaixo de TODAS as nossas janelas. O WorkerW cobre
+        // a área de todos os monitores: colocá-lo só abaixo da janela recém-anexada o deixava
+        // entre as janelas de monitores diferentes, escondendo os monitores anexados antes.
         if (IsRaisedDesktop && WorkerW != 0)
-            Win32.SetWindowPos(WorkerW, hwnd, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
+            Win32.SetWindowPos(WorkerW, 1 /* HWND_BOTTOM */, 0, 0, 0, 0, Win32.SWP_NOMOVE | Win32.SWP_NOSIZE | Win32.SWP_NOACTIVATE);
 
         Log.Info($"Janela anexada ({(IsRaisedDesktop ? "24H2+" : "legado")}) em {screenBounds}.");
     }
