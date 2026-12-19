@@ -5,7 +5,7 @@ namespace AsciiWall.Monitoring;
 /// <summary>Uma leitura dos recursos do sistema. Imutável: o thread de render só lê.</summary>
 internal sealed record HardwareSnapshot(
     float Cpu, float Ram, ulong RamUsed, ulong RamTotal,
-    float Gpu, ulong VramUsed, ulong VramTotal,
+    float Gpu, ulong VramUsed, ulong VramTotal, float? GpuTemp, float? CpuTemp,
     float Disk, double DiskBytesPerSec,
     double NetDownPerSec, double NetUpPerSec,
     TimeSpan Uptime,
@@ -26,7 +26,8 @@ internal sealed class HardwareMonitor : IDisposable
     private readonly object _gate = new();
     private nint _query;
     private nint _cpu, _gpuEngines, _vram, _diskIdle, _diskBytes, _netDown, _netUp;
-    private readonly ulong _vramTotal = DedicatedVideoMemory();
+    private readonly ulong _vramTotal;
+    private readonly GpuSensor? _gpuSensor;
     private readonly Queue<float> _cpuHist = new(), _gpuHist = new(), _netHist = new();
     private double _netPeak = 1_000_000; // escala do gráfico de rede: acompanha o pico, desce devagar
     private bool _disposed;
@@ -35,6 +36,8 @@ internal sealed class HardwareMonitor : IDisposable
 
     public HardwareMonitor()
     {
+        (_vramTotal, var luid) = MainGpu();
+        if (luid is { } l) _gpuSensor = GpuSensor.Open(l);
         if (Pdh.PdhOpenQuery(null, 0, out _query) == 0)
         {
             _cpu = Add(@"\Processor Information(_Total)\% Processor Utility") ?? Add(@"\Processor(_Total)\% Processor Time") ?? 0;
@@ -94,7 +97,7 @@ internal sealed class HardwareMonitor : IDisposable
 
                 Latest = new HardwareSnapshot(
                     cpu, mem.dwMemoryLoad, ramUsed, mem.ullTotalPhys,
-                    gpu, vramUsed, _vramTotal,
+                    gpu, vramUsed, _vramTotal, _gpuSensor?.Temperature(), null,
                     disk, diskBytes, down, up,
                     TimeSpan.FromMilliseconds(Environment.TickCount64),
                     [.. _cpuHist], [.. _gpuHist], [.. _netHist]);
@@ -112,27 +115,29 @@ internal sealed class HardwareMonitor : IDisposable
         while (q.Count > HistoryLength) q.Dequeue();
     }
 
-    /// <summary>VRAM dedicada da placa de vídeo com mais memória (ignora o adaptador de software).</summary>
-    private static ulong DedicatedVideoMemory()
+    /// <summary>Placa de vídeo principal: a com mais VRAM dedicada (ignora o adaptador de software).</summary>
+    private static (ulong Vram, long? Luid) MainGpu()
     {
         try
         {
             using var factory = Vortice.DXGI.DXGI.CreateDXGIFactory1<Vortice.DXGI.IDXGIFactory1>();
             ulong best = 0;
+            long? luid = null;
             for (uint i = 0; factory.EnumAdapters1(i, out var adapter).Success; i++)
             {
                 using (adapter)
                 {
                     var desc = adapter.Description1;
-                    if ((desc.Flags & Vortice.DXGI.AdapterFlags.Software) == 0)
-                        best = Math.Max(best, (ulong)desc.DedicatedVideoMemory);
+                    if ((desc.Flags & Vortice.DXGI.AdapterFlags.Software) != 0 || (ulong)desc.DedicatedVideoMemory <= best) continue;
+                    best = (ulong)desc.DedicatedVideoMemory;
+                    luid = ((long)desc.Luid.HighPart << 32) | desc.Luid.LowPart;
                 }
             }
-            return best;
+            return (best, luid);
         }
         catch
         {
-            return 0;
+            return (0, null);
         }
     }
 
@@ -143,6 +148,7 @@ internal sealed class HardwareMonitor : IDisposable
             _disposed = true;
             _timer.Dispose();
             if (_query != 0) Pdh.PdhCloseQuery(_query);
+            _gpuSensor?.Dispose();
             _query = 0;
         }
     }
@@ -156,6 +162,67 @@ internal sealed class HardwareMonitor : IDisposable
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX buffer);
+}
+
+/// <summary>
+/// Temperatura da GPU pela interface do kernel gráfico (D3DKMT), a mesma que o Gerenciador de
+/// Tarefas usa. Não exige administrador; depende de o driver informar (WDDM 2.4+).
+/// </summary>
+internal sealed class GpuSensor : IDisposable
+{
+    private const int KMTQAITYPE_ADAPTERPERFDATA = 62;
+    private uint _adapter;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct OPENADAPTERFROMLUID { public long AdapterLuid; public uint hAdapter; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct QUERYADAPTERINFO { public uint hAdapter; public int Type; public nint pPrivateDriverData; public uint PrivateDriverDataSize; }
+
+    /// <summary>D3DKMT_ADAPTER_PERFDATA: temperatura em décimos de grau Celsius.</summary>
+    [StructLayout(LayoutKind.Explicit, Size = 64)]
+    private struct ADAPTER_PERFDATA
+    {
+        [FieldOffset(0)] public uint PhysicalAdapterIndex;
+        [FieldOffset(48)] public uint FanRPM;
+        [FieldOffset(52)] public uint Power;
+        [FieldOffset(56)] public uint Temperature;
+    }
+
+    [DllImport("gdi32.dll")] private static extern int D3DKMTOpenAdapterFromLuid(ref OPENADAPTERFROMLUID open);
+    [DllImport("gdi32.dll")] private static extern unsafe int D3DKMTQueryAdapterInfo(ref QUERYADAPTERINFO query);
+    [DllImport("gdi32.dll")] private static extern int D3DKMTCloseAdapter(ref uint adapter);
+
+    public static GpuSensor? Open(long luid)
+    {
+        var open = new OPENADAPTERFROMLUID { AdapterLuid = luid };
+        if (D3DKMTOpenAdapterFromLuid(ref open) != 0) return null;
+        var sensor = new GpuSensor { _adapter = open.hAdapter };
+        if (sensor.Temperature() is null) { sensor.Dispose(); return null; } // driver não informa
+        return sensor;
+    }
+
+    public unsafe float? Temperature()
+    {
+        if (_adapter == 0) return null;
+        var perf = new ADAPTER_PERFDATA();
+        var query = new QUERYADAPTERINFO
+        {
+            hAdapter = _adapter,
+            Type = KMTQAITYPE_ADAPTERPERFDATA,
+            pPrivateDriverData = (nint)(&perf),
+            PrivateDriverDataSize = (uint)sizeof(ADAPTER_PERFDATA),
+        };
+        if (D3DKMTQueryAdapterInfo(ref query) != 0 || perf.Temperature == 0) return null;
+        return perf.Temperature / 10f;
+    }
+
+    public void Dispose()
+    {
+        if (_adapter == 0) return;
+        D3DKMTCloseAdapter(ref _adapter);
+        _adapter = 0;
+    }
 }
 
 /// <summary>P/Invoke mínimo da Performance Data Helper.</summary>

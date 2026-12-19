@@ -13,7 +13,7 @@
 - Novo efeito **Espectro de áudio**: barras com marcadores de pico, reflexo e linha de base que acende nas batidas.
 - **Widgets**, com fonte própria proporcional ao monitor (legíveis mesmo com a fonte mínima do efeito):
   - Relógio com dígitos grandes, data por extenso, segundos opcionais; três tamanhos.
-  - Monitor de hardware: CPU, RAM, GPU, VRAM, disco, rede e tempo ligado, com barras e mini-gráficos.
+  - Monitor de hardware: CPU, RAM, GPU (com temperatura), VRAM, disco, rede e tempo ligado, com barras e mini-gráficos.
   - Posição em qualquer canto (sempre acima da barra de tarefas); no monitor principal ou em todos.
   - O relógio continua andando com a animação pausada.
 ## [0.1.1] - 2026-12-19

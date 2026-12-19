@@ -173,11 +173,11 @@ internal static class WidgetLayer
             new(extra, extraColor),
         ];
 
-        lines.Add([.. Meter("CPU", hw.Cpu, "", value), .. Spark(hw.CpuHistory, accent)]);
+        lines.Add([.. Meter("CPU", hw.Cpu, "", value), .. TempAndSpark(hw.CpuTemp, hw.CpuHistory, accent)]);
         lines.Add(Meter("RAM", hw.Ram, $"{Gb(hw.RamUsed)}/{Gb(hw.RamTotal)} GB", dim));
         if (hw.HasGpu)
         {
-            lines.Add([.. Meter("GPU", hw.Gpu, "", value), .. Spark(hw.GpuHistory, accent)]);
+            lines.Add([.. Meter("GPU", hw.Gpu, "", value), .. TempAndSpark(hw.GpuTemp, hw.GpuHistory, accent)]);
             if (hw.VramTotal > 0)
                 lines.Add(Meter("VRAM", 100f * hw.VramUsed / hw.VramTotal, $"{Gb(hw.VramUsed)}/{Gb(hw.VramTotal)} GB", dim));
         }
@@ -248,6 +248,15 @@ internal static class WidgetLayer
             chars[width - (history.Length - i)] = (char)('\u2581' + level);
         }
         yield return new(new string(chars), ColorUtil.Scale(accent, 0.8f));
+    }
+
+    /// <summary>Temperatura (quando disponível) seguida do mini-gráfico, no espaço de 14 colunas.</summary>
+    private static IEnumerable<Segment> TempAndSpark(float? temp, float[] history, uint accent)
+    {
+        if (temp is not { } c) return Spark(history, accent);
+        // Normal até 70 °C, âmbar até 85 °C, vermelho acima.
+        uint color = c < 70 ? 0xE8E8E8 : c < 85 ? ColorUtil.Lerp(0xE8E8E8, 0xFFB000, (c - 70) / 15f) : 0xFF3B3B;
+        return [new($"{c,3:0}°C  ", color), .. Spark(history, accent, 8)];
     }
 
     /// <summary>Cor de destaque até 60%, âmbar perto de 80%, vermelho quando quase no limite.</summary>
