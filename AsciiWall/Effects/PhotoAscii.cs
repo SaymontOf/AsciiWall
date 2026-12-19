@@ -11,9 +11,11 @@ internal sealed class PhotoAscii : IEffect
     private const float RedecodeEverySeconds = 60f;
 
     public enum Animation { Rain, Wave, Decode }
+    public enum Style { Ascii, Contours, Sketch, Braille }
 
     private readonly string? _path;
     private readonly Animation _animation;
+    private readonly Style _style;
     private readonly bool _useColors;
     private readonly uint _accent;
     private readonly uint _head;
@@ -39,9 +41,16 @@ internal sealed class PhotoAscii : IEffect
 
     public uint Background => 0x000000;
 
-    public PhotoAscii(string? path, string animation, bool useColors, uint accent)
+    public PhotoAscii(string? path, string animation, string style, bool useColors, uint accent)
     {
         _path = path;
+        _style = style switch
+        {
+            "ascii" => Style.Ascii,
+            "sketch" => Style.Sketch,
+            "braille" => Style.Braille,
+            _ => Style.Contours,
+        };
         _animation = animation switch
         {
             "wave" => Animation.Wave,
@@ -71,9 +80,17 @@ internal sealed class PhotoAscii : IEffect
             {
                 // Gama < 1 clareia os meios-tons: em ASCII a "tinta" já é rala, então fotos tendem a escurecer.
                 float l = MathF.Pow(sample.Luma[i], 0.8f);
-                _chars[i] = l < 0.03f ? ' ' : Ramp[Math.Clamp((int)(l * (Ramp.Length - 1)), 1, Ramp.Length - 1)];
                 _colors[i] = _useColors ? Vivid(sample.Rgb[i], l) : ColorUtil.Scale(_accent, 0.45f + 0.55f * l);
+                if (_style is Style.Ascii or Style.Contours)
+                    _chars[i] = l < 0.03f ? ' ' : Ramp[Math.Clamp((int)(l * (Ramp.Length - 1)), 1, Ramp.Length - 1)];
+                else
+                    _chars[i] = ' ';
             }
+
+            if (_style == Style.Braille)
+                BuildBraille(bitmap, cols, rows, cell);
+            else if (_style is Style.Contours or Style.Sketch)
+                ApplyContours(bitmap, cols, rows, cell);
         }
 
         _light = new float[n];
@@ -84,6 +101,70 @@ internal sealed class PhotoAscii : IEffect
 
         _resolveAt = new float[n];
         RestartDecode();
+    }
+
+    /// <summary>Sobrepõe caracteres de contorno (<c>- | / \</c>) onde a foto tem bordas fortes.</summary>
+    private void ApplyContours(Bitmap bitmap, int cols, int rows, Size cell)
+    {
+        var edges = EdgeDetector.Detect(bitmap, cols, rows, cell);
+        for (int i = 0; i < edges.Length; i++)
+        {
+            if (edges[i] == '\0') continue;
+            _chars[i] = edges[i];
+            // Contorno sempre legível, mesmo em regiões escuras da foto.
+            uint baseColor = _style == Style.Sketch && !_useColors ? _accent : _colors[i];
+            _colors[i] = ColorUtil.Lerp(baseColor, 0xFFFFFF, 0.35f);
+        }
+    }
+
+    /// <summary>
+    /// Braille: cada célula tem 2x4 pontos. A foto é amostrada nessa resolução (8x a do ASCII) e
+    /// binarizada com pontilhado Floyd–Steinberg, que preserva os tons espalhando o erro de arredondamento.
+    /// </summary>
+    private void BuildBraille(Bitmap bitmap, int cols, int rows, Size cell)
+    {
+        int w = cols * 2, h = rows * 4;
+        var luma = ImageSampler.ToGrid(bitmap, w, h, new SizeF(cols * cell.Width, rows * cell.Height)).Luma;
+        for (int i = 0; i < luma.Length; i++) luma[i] = MathF.Pow(luma[i], 0.8f);
+
+        var on = new bool[luma.Length];
+        for (int y = 0; y < h; y++)
+        {
+            // Varredura em serpentina: evita "riscos" diagonais típicos do Floyd–Steinberg.
+            bool ltr = (y & 1) == 0;
+            int dir = ltr ? 1 : -1;
+            for (int k = 0; k < w; k++)
+            {
+                int x = ltr ? k : w - 1 - k;
+                int i = y * w + x;
+                float old = luma[i];
+                bool lit = old >= 0.5f;
+                on[i] = lit;
+                float err = old - (lit ? 1f : 0f);
+
+                int xn = x + dir, xb = x - dir;
+                if ((uint)xn < (uint)w) luma[i + dir] += err * 7 / 16f;
+                if (y + 1 < h)
+                {
+                    int below = i + w;
+                    if ((uint)xb < (uint)w) luma[below - dir] += err * 3 / 16f;
+                    luma[below] += err * 5 / 16f;
+                    if ((uint)xn < (uint)w) luma[below + dir] += err * 1 / 16f;
+                }
+            }
+        }
+
+        for (int cy = 0; cy < rows; cy++)
+        {
+            for (int cx = 0; cx < cols; cx++)
+            {
+                int bits = 0;
+                for (int dx = 0; dx < 2; dx++)
+                    for (int dy = 0; dy < 4; dy++)
+                        if (on[(cy * 4 + dy) * w + cx * 2 + dx]) bits |= GlyphAtlas.BrailleBits[dx, dy];
+                _chars[cy * cols + cx] = bits == 0 ? ' ' : (char)(GlyphAtlas.BrailleBase + bits);
+            }
+        }
     }
 
     /// <summary>
@@ -193,7 +274,7 @@ internal sealed class PhotoAscii : IEffect
                 else if (c != ' ')
                     canvas.Set(x, y, c, ColorUtil.Lerp(ColorUtil.Scale(_colors[i], 0.6f + 0.4f * light), 0xFFFFFF, light * 0.3f));
                 else if (light > 0.08f) // nas áreas escuras a chuva continua visível, discreta
-                    canvas.Set(x, y, Noise[(i * 7 + tick) % Noise.Length], ColorUtil.Scale(_accent, light * 0.45f));
+                    canvas.Set(x, y, NoiseAt(i * 7 + tick), ColorUtil.Scale(_accent, light * 0.45f));
             }
         }
     }
@@ -302,7 +383,12 @@ internal sealed class PhotoAscii : IEffect
         }
     }
 
-    private char RandomNoise() => Noise[(int)(Rand() * Noise.Length)];
+    private char RandomNoise() => NoiseAt((int)(Rand() * 1024));
+
+    /// <summary>Caractere de "ruído" coerente com o estilo: pontos Braille aleatórios no modo Braille.</summary>
+    private char NoiseAt(int k) => _style == Style.Braille
+        ? (char)(GlyphAtlas.BrailleBase + 1 + (int)((uint)(k * 37) % 255))
+        : Noise[(int)((uint)k % Noise.Length)];
 
     /// <summary>xorshift32: bem mais barato que System.Random para dezenas de milhares de chamadas por quadro.</summary>
     private float Rand()

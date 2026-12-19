@@ -133,6 +133,12 @@ internal sealed class TrayApp : ApplicationContext
         photo.DropDownItems.Add(current);
         photo.DropDownItems.Add(new ToolStripSeparator());
 
+        photo.DropDownItems.Add(RadioMenu("Estilo",
+            [("ASCII clássico", "ascii"), ("ASCII + contornos", "contours"),
+             ("Esboço (só contornos)", "sketch"), ("Braille (alta definição)", "braille")],
+            () => _settings.PhotoStyle,
+            v => { _settings.PhotoStyle = (string)v; _settings.Effect = "photo"; Apply(); }));
+
         photo.DropDownItems.Add(RadioMenu("Animação",
             [("Chuva", "rain"), ("Onda de luz", "wave"), ("Decodificação", "decode")],
             () => _settings.PhotoAnimation,

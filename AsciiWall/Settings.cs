@@ -21,6 +21,7 @@ internal sealed class Settings
     // Foto ASCII
     public string? ImagePath { get; set; }
     public string PhotoAnimation { get; set; } = "rain"; // rain | wave | decode
+    public string PhotoStyle { get; set; } = "contours"; // ascii | contours | sketch | braille
     public bool PhotoColors { get; set; } = true;        // false = tons da cor de destaque
 
     public static string Folder =>

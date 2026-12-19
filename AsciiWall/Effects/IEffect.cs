@@ -30,7 +30,7 @@ internal static class EffectRegistry
         new("fire", "Fogo", (_, _) => new AsciiFire()),
         new("starfield", "Campo de estrelas", (_, accent) => new Starfield(accent)),
         new("plasma", "Plasma", (_, accent) => new Plasma(accent)),
-        new("photo", "Foto ASCII", (s, accent) => new PhotoAscii(s.ImagePath, s.PhotoAnimation, s.PhotoColors, accent)),
+        new("photo", "Foto ASCII", (s, accent) => new PhotoAscii(s.ImagePath, s.PhotoAnimation, s.PhotoStyle, s.PhotoColors, accent)),
     ];
 
     public static IEffect Create(Settings settings, uint accent) =>

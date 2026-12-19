@@ -65,10 +65,17 @@ internal static class ImageSampler
     /// Reduz a imagem para cols x rows, recortando o centro para cobrir a tela inteira
     /// (como um wallpaper "preencher"), e estica o contraste.
     /// </summary>
-    public static Sample ToGrid(Bitmap source, int cols, int rows, Size cell)
+    public static Sample ToGrid(Bitmap source, int cols, int rows, Size cell) =>
+        ToGrid(source, cols, rows, new SizeF(cols * cell.Width, rows * cell.Height));
+
+    /// <summary>
+    /// Amostra a imagem numa grade cols x rows que representa uma área de <paramref name="area"/> pixels na tela.
+    /// Permite amostrar em resolução maior que a das células (ex.: 2x4 por célula no Braille).
+    /// </summary>
+    public static Sample ToGrid(Bitmap source, int cols, int rows, SizeF area)
     {
         // Proporção real da área da tela em pixels (células não são quadradas).
-        float targetW = cols * cell.Width, targetH = rows * cell.Height;
+        float targetW = area.Width, targetH = area.Height;
         float scale = Math.Max(targetW / source.Width, targetH / source.Height);
         float cropW = targetW / scale, cropH = targetH / scale;
         var crop = new RectangleF((source.Width - cropW) / 2f, (source.Height - cropH) / 2f, cropW, cropH);
