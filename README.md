@@ -15,8 +15,8 @@ Papéis de parede animados em ASCII para o Windows, rodando atrás dos ícones d
 
 Baixe a versão mais recente em **Releases**:
 
-- `AsciiWall-0.1.1-win-x64.zip`: executável único, roda sem instalar nada.
-- `AsciiWall-0.1.1-win-x64-framework.zip`: bem menor, mas exige o [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
+- `AsciiWall-0.2.0-win-x64.zip`: executável único, roda sem instalar nada.
+- `AsciiWall-0.2.0-win-x64-framework.zip`: bem menor, mas exige o [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 Extraia e execute `AsciiWall.exe`. O ícone `>_` aparece na bandeja do sistema (perto do relógio).
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## [Não lançado]
+## [0.2.0] - 2026-12-19
 
 ### Mudanças
 - Requer Windows 10 versão 1809 ou mais novo.
@@ -25,8 +25,14 @@
   - Monitor de hardware: CPU, RAM, GPU (com temperatura), VRAM, disco, rede e tempo ligado, com barras e mini-gráficos.
   - Posição em qualquer canto (sempre acima da barra de tarefas); no monitor principal ou em todos.
   - O relógio continua andando com a animação pausada.
+  - Todos os widgets com a mesma largura, alinhados quando empilhados no mesmo canto.
   - **Tocando agora**: capa da música em pixels de meio-bloco, título, artista e álbum (com letreiro para nomes longos), barra de progresso e mini-espectro. Funciona com Spotify, navegadores, Media Player e qualquer app que use os controles de mídia do Windows.
 - "Iniciar com o Windows" se corrige sozinho se o executável mudar de pasta.
+
+### Limitações conhecidas
+- A temperatura da CPU não aparece: o Windows só a fornece com permissão de administrador.
+- O uso da GPU conta os motores 3D/compute da placa principal; decodificação de vídeo não entra.
+
 ## [0.1.1] - 2026-12-19
 
 ### Corrigido
