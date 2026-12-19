@@ -55,7 +55,31 @@ internal sealed class TrayApp : ApplicationContext
         SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         SystemEvents.SessionSwitch += OnSessionSwitch;
 
+        FixStartupPath();
         TryStart();
+    }
+
+    /// <summary>
+    /// Se "Iniciar com o Windows" aponta para outro executável (o app foi movido ou atualizado
+    /// noutra pasta), passa a apontar para este.
+    /// </summary>
+    private static void FixStartupPath()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKey, writable: true);
+            if (key?.GetValue(RunValue) is not string current) return;
+            string expected = $"\"{Environment.ProcessPath}\"";
+            if (!string.Equals(current, expected, StringComparison.OrdinalIgnoreCase))
+            {
+                key.SetValue(RunValue, expected);
+                Log.Info("Atalho de inicialização atualizado para o executável atual.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error("Não foi possível conferir o atalho de inicialização", ex);
+        }
     }
 
     private ContextMenuStrip BuildMenu()
@@ -241,6 +265,13 @@ internal sealed class TrayApp : ApplicationContext
             () => _settings.HardwarePosition, v => { _settings.HardwarePosition = (string)v; _settings.Save(); }));
         widgets.DropDownItems.Add(new ToolStripSeparator());
 
+        var nowPlaying = Toggle("Tocando agora (com mini-espectro)", _settings.NowPlayingEnabled,
+            on => { _settings.NowPlayingEnabled = on; _settings.Save(); });
+        widgets.DropDownItems.Add(nowPlaying);
+        widgets.DropDownItems.Add(RadioMenu("Posição do Tocando agora", corners,
+            () => _settings.NowPlayingPosition, v => { _settings.NowPlayingPosition = (string)v; _settings.Save(); }));
+        widgets.DropDownItems.Add(new ToolStripSeparator());
+
         widgets.DropDownItems.Add(RadioMenu("Exibir em",
             [("Só no monitor principal", false), ("Todos os monitores", true)],
             () => _settings.WidgetsOnAllMonitors, v => { _settings.WidgetsOnAllMonitors = (bool)v; _settings.Save(); }));
@@ -250,6 +281,7 @@ internal sealed class TrayApp : ApplicationContext
             clock.Checked = _settings.ClockEnabled;
             seconds.Checked = _settings.ClockSeconds;
             hardware.Checked = _settings.HardwareEnabled;
+            nowPlaying.Checked = _settings.NowPlayingEnabled;
         };
         return widgets;
     }

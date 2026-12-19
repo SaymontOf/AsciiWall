@@ -6,7 +6,7 @@ Papéis de parede animados em ASCII para o Windows, rodando atrás dos ícones d
 
 - **Efeitos:** Matrix Rain, Fogo, Campo de estrelas, Plasma, **Espectro de áudio** e **Foto ASCII** (converte imagens em ASCII animado: chuva, onda de luz ou decodificação; aceita várias imagens ou uma pasta, em slideshow com transições).
 - **Reação à música:** os efeitos acompanham o som que está tocando no PC (graves, volume e batidas). Usa a captura *loopback* do Windows: o mesmo som que vai para os alto-falantes, nunca o microfone, e nada é gravado.
-- **Widgets:** relógio com dígitos grandes e data por extenso; monitor de hardware com CPU, RAM, GPU, VRAM, disco, rede e tempo ligado (contadores do Windows, sem precisar de administrador).
+- **Widgets:** relógio com dígitos grandes e data por extenso; monitor de hardware com CPU, RAM, GPU (com temperatura), VRAM, disco, rede e tempo ligado (contadores do Windows, sem precisar de administrador); **Tocando agora** com capa, progresso e mini-espectro (Spotify, navegadores, Media Player e outros).
 - **Reação ao mouse:** lanterna, ondas ou lupa seguindo o cursor; clique no desktop dispara uma onda.
 - Um wallpaper por monitor, pausa automática (tela cheia/maximizado, tela bloqueada, bateria), recuperação quando o Explorer reinicia.
 - Controle pelo ícone `>_` na bandeja do sistema.
@@ -24,7 +24,7 @@ Extraia e execute `AsciiWall.exe`. O ícone `>_` aparece na bandeja do sistema (
 
 ## Requisitos
 
-- Windows 10 ou 11 (testado no Windows 11 24H2+, desktop "elevado")
+- Windows 10 (1809 ou mais novo) ou 11 (testado no Windows 11 24H2+, desktop "elevado")
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) para compilar
 
 ## Compilar e rodar
@@ -32,7 +32,7 @@ Extraia e execute `AsciiWall.exe`. O ícone `>_` aparece na bandeja do sistema (
 ```powershell
 cd AsciiWall
 dotnet build -c Release
-.\bin\Release\net10.0-windows\AsciiWall.exe
+.\bin\Release\net10.0-windows10.0.19041.0\AsciiWall.exe
 ```
 
 Configurações e log ficam em `%AppData%\AsciiWall\`.

@@ -2,6 +2,9 @@
 
 ## [Não lançado]
 
+### Mudanças
+- Requer Windows 10 versão 1809 ou mais novo.
+
 ### Novidades
 - **Reação à música**: os efeitos acompanham o som que está tocando no PC (captura loopback; nunca o microfone, nada é gravado).
   - Matrix: a chuva acelera nos graves e cada batida solta uma rajada de gotas.
@@ -22,6 +25,8 @@
   - Monitor de hardware: CPU, RAM, GPU (com temperatura), VRAM, disco, rede e tempo ligado, com barras e mini-gráficos.
   - Posição em qualquer canto (sempre acima da barra de tarefas); no monitor principal ou em todos.
   - O relógio continua andando com a animação pausada.
+  - **Tocando agora**: capa da música em pixels de meio-bloco, título, artista e álbum (com letreiro para nomes longos), barra de progresso e mini-espectro. Funciona com Spotify, navegadores, Media Player e qualquer app que use os controles de mídia do Windows.
+- "Iniciar com o Windows" se corrige sozinho se o executável mudar de pasta.
 ## [0.1.1] - 2026-12-19
 
 ### Corrigido

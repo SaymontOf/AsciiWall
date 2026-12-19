@@ -9,6 +9,9 @@ internal sealed class AsciiCanvas
 
     private readonly char[] _chars;
     private readonly uint[] _colors;
+    private uint[]? _backgrounds; // só a camada de widgets usa (capa do "Tocando agora")
+    private bool _anyBackground;
+    private const uint HasBackground = 0x01000000;
 
     public AsciiCanvas(int cols, int rows)
     {
@@ -19,7 +22,20 @@ internal sealed class AsciiCanvas
         Clear();
     }
 
-    public void Clear() => Array.Fill(_chars, ' ');
+    public void Clear()
+    {
+        Array.Fill(_chars, ' ');
+        if (_anyBackground) { Array.Clear(_backgrounds!); _anyBackground = false; }
+    }
+
+    /// <summary>Cor de fundo própria de uma célula (só na camada de widgets).</summary>
+    public void SetBackground(int x, int y, uint color)
+    {
+        if ((uint)x >= (uint)Cols || (uint)y >= (uint)Rows) return;
+        _backgrounds ??= new uint[Cols * Rows];
+        _backgrounds[y * Cols + x] = (color & 0xFFFFFF) | HasBackground;
+        _anyBackground = true;
+    }
 
     /// <summary>Acesso direto às células, para camadas de pós-processamento (ex.: reação ao mouse).</summary>
     public char[] Chars => _chars;
@@ -60,6 +76,17 @@ internal sealed class AsciiCanvas
             for (int x = 0; x < Cols; x++)
             {
                 char c = _chars[rowBase + x];
+                if (_anyBackground && _backgrounds![rowBase + x] is var cellBg && cellBg != 0)
+                {
+                    int bx = x * cw;
+                    if (bx < width)
+                    {
+                        uint fill = (cellBg & 0xFFFFFF) | Opaque;
+                        int bw = Math.Min(cw, width - bx);
+                        for (int gy = 0; gy < hMax; gy++)
+                            new Span<uint>(pixels + (long)(py0 + gy) * width + bx, bw).Fill(fill);
+                    }
+                }
                 if (c == ' ') continue;
                 byte[]? mask = atlas.Get(c);
                 if (mask is null) continue;

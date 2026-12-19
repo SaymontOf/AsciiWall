@@ -44,6 +44,8 @@ internal sealed class Settings
     public bool HardwareEnabled { get; set; } = false;
     public string HardwarePosition { get; set; } = "bottom-right";
     public bool WidgetsOnAllMonitors { get; set; } = false;   // false = só no monitor principal
+    public bool NowPlayingEnabled { get; set; } = true;       // aparece só quando há mídia tocando/pausada
+    public string NowPlayingPosition { get; set; } = "bottom-right";
 
     public static string Folder =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AsciiWall");

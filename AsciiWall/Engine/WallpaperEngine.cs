@@ -27,6 +27,7 @@ internal sealed class WallpaperEngine
     /// <summary>Playlist da Foto ASCII, para o menu (próxima imagem, contagem).</summary>
     public Playlist Playlist => _playlist;
     private HardwareMonitor? _hardware;
+    private NowPlayingMonitor? _nowPlaying;
 
     public volatile bool UserPaused;
     public volatile bool SessionLocked;
@@ -165,15 +166,16 @@ internal sealed class WallpaperEngine
                 var now = DateTime.Now;
                 bool newSecond = now.Second != lastSecond;
                 lastSecond = now.Second;
-                bool widgetsOn = _settings.ClockEnabled || _settings.HardwareEnabled;
+                bool widgetsOn = _settings.ClockEnabled || _settings.HardwareEnabled || _settings.NowPlayingEnabled;
                 var hw = _hardware?.Latest;
+                var playing = _nowPlaying?.Latest;
 
                 foreach (var s in _surfaces)
                 {
                     bool showWidgets = widgetsOn && (s.IsPrimary || _settings.WidgetsOnAllMonitors);
                     GlyphAtlas? widgetAtlas = showWidgets ? WidgetAtlasFor(s) : null;
                     MonitorSurface.WidgetPainter? overlay = showWidgets
-                        ? (canvas, safe) => WidgetLayer.Draw(canvas, safe, _settings, hw, now, _accent)
+                        ? (canvas, safe) => WidgetLayer.Draw(canvas, safe, _settings, hw, now, _accent, playing, audio)
                         : null;
 
                     if (!globalPause && !s.Occluded)
@@ -212,6 +214,8 @@ internal sealed class WallpaperEngine
             _audio = null;
             _hardware?.Dispose();
             _hardware = null;
+            _nowPlaying?.Dispose();
+            _nowPlaying = null;
             atlas?.Dispose();
             foreach (var s in _surfaces) s.ReleaseBuffers();
             Win32.timeEndPeriod(1);
@@ -251,12 +255,15 @@ internal sealed class WallpaperEngine
     /// <summary>Liga/desliga a captura de áudio e a leitura de hardware conforme as opções atuais.</summary>
     private void UpdateServices()
     {
-        bool needAudio = _settings.MusicReactive || _settings.Effect == "spectrum";
+        bool needAudio = _settings.MusicReactive || _settings.Effect == "spectrum" || _settings.NowPlayingEnabled;
         if (needAudio && _audio is null) _audio = new AudioAnalyzer();
         else if (!needAudio && _audio is not null) { _audio.Dispose(); _audio = null; }
 
         if (_settings.HardwareEnabled && _hardware is null) _hardware = new HardwareMonitor();
         else if (!_settings.HardwareEnabled && _hardware is not null) { _hardware.Dispose(); _hardware = null; }
+
+        if (_settings.NowPlayingEnabled && _nowPlaying is null) _nowPlaying = new NowPlayingMonitor();
+        else if (!_settings.NowPlayingEnabled && _nowPlaying is not null) { _nowPlaying.Dispose(); _nowPlaying = null; }
     }
 
     private void UpdateOcclusion()

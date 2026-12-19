@@ -1,4 +1,5 @@
 using System.Globalization;
+using AsciiWall.Audio;
 using AsciiWall.Monitoring;
 using AsciiWall.Rendering;
 
@@ -15,7 +16,8 @@ internal static class WidgetLayer
     private const int PanelWidth = 47;
 
     /// <summary>Desenha os widgets ativos e devolve as áreas (em células) que devem ser escurecidas.</summary>
-    public static List<Rectangle> Draw(AsciiCanvas canvas, Rectangle safe, Settings s, HardwareSnapshot? hw, DateTime now, uint accent)
+    public static List<Rectangle> Draw(AsciiCanvas canvas, Rectangle safe, Settings s, HardwareSnapshot? hw, DateTime now, uint accent,
+        NowPlaying? playing = null, AudioFrame? audio = null)
     {
         var areas = new List<Rectangle>();
         if (safe.Width < 10 || safe.Height < 5) return areas;
@@ -31,6 +33,14 @@ internal static class WidgetLayer
             var lines = HardwareLines(hw, accent);
             widgets.Add((s.HardwarePosition, new Size(PanelWidth, lines.Count + 2),
                 (x, y) => PaintPanel(canvas, x, y, lines, accent)));
+        }
+
+        if (s.NowPlayingEnabled && playing is not null)
+        {
+            var np = playing;
+            var frame = audio ?? AudioFrame.Silent;
+            widgets.Add((s.NowPlayingPosition, new Size(NowPlayingWidth, NowPlayingHeight),
+                (x, y) => PaintNowPlaying(canvas, x, y, np, frame, accent)));
         }
 
         // Widgets no mesmo canto são empilhados, o primeiro encostado na borda.
@@ -147,6 +157,125 @@ internal static class WidgetLayer
             return false;
         }
     }
+
+    // ───────────────────────── Tocando agora ─────────────────────────
+
+    private const int NowPlayingWidth = 58, NowPlayingHeight = 12;
+    private const int CoverCols = NowPlayingMonitor.CoverSize, CoverRows = NowPlayingMonitor.CoverSize / 2;
+
+    private static void PaintNowPlaying(AsciiCanvas canvas, int x, int y, NowPlaying np, AudioFrame audio, uint accent)
+    {
+        int w = NowPlayingWidth;
+        uint frame = ColorUtil.Scale(accent, 0.5f);
+        uint bright = ColorUtil.Lerp(accent, 0xFFFFFF, 0.7f);
+        uint value = 0xE8E8E8;
+        uint dim = ColorUtil.Scale(accent, 0.6f);
+
+        // Moldura com o título e o app de origem.
+        string title = $" TOCANDO AGORA · {np.Source} ";
+        if (title.Length > w - 4) title = title[..(w - 4)];
+        canvas.Set(x, y, '╭', frame);
+        canvas.Set(x + 1, y, '─', frame);
+        Text(canvas, x + 2, y, title, ColorUtil.Lerp(accent, 0xFFFFFF, 0.4f));
+        for (int i = x + 2 + title.Length; i < x + w - 1; i++) canvas.Set(i, y, '─', frame);
+        canvas.Set(x + w - 1, y, '╮', frame);
+        for (int r = 1; r < NowPlayingHeight - 1; r++)
+        {
+            canvas.Set(x, y + r, '│', frame);
+            canvas.Set(x + w - 1, y + r, '│', frame);
+        }
+        int bottom = y + NowPlayingHeight - 1;
+        canvas.Set(x, bottom, '╰', frame);
+        for (int i = x + 1; i < x + w - 1; i++) canvas.Set(i, bottom, '─', frame);
+        canvas.Set(x + w - 1, bottom, '╯', frame);
+
+        // Capa: cada célula leva dois pixels (▀ com a cor de cima na frente e a de baixo no fundo).
+        int cx0 = x + 2, cy0 = y + 1;
+        if (np.Cover is { } cover)
+        {
+            for (int r = 0; r < CoverRows; r++)
+            {
+                for (int c = 0; c < CoverCols; c++)
+                {
+                    canvas.Set(cx0 + c, cy0 + r, '▀', cover[(r * 2) * CoverCols + c]);
+                    canvas.SetBackground(cx0 + c, cy0 + r, cover[(r * 2 + 1) * CoverCols + c]);
+                }
+            }
+        }
+        else
+        {
+            for (int r = 0; r < CoverRows; r++)
+                for (int c = 0; c < CoverCols; c++)
+                    canvas.Set(cx0 + c, cy0 + r, '░', ColorUtil.Scale(accent, 0.25f));
+            canvas.Set(cx0 + CoverCols / 2, cy0 + CoverRows / 2, '♪', bright);
+        }
+
+        // Textos à direita da capa.
+        int tx = cx0 + CoverCols + 2, tw = x + w - 2 - tx;
+        Text(canvas, tx, y + 2, Marquee(np.Title, tw), bright);
+        Text(canvas, tx, y + 3, Marquee(np.Artist, tw), value);
+        if (np.Album.Length > 0 && np.Album != np.Title) Text(canvas, tx, y + 4, Marquee(np.Album, tw), dim);
+
+        // Estado e progresso: ► 1:23 ━━━━━━──── 3:45
+        int py = y + 6;
+        if (np.Playing) canvas.Set(tx, py, '►', bright);
+        else { canvas.Set(tx, py, '▌', dim); canvas.Set(tx + 1, py, '▌', dim); }
+        if (np.Duration > TimeSpan.FromSeconds(1))
+        {
+            var pos = np.CurrentPosition;
+            string a = Clock(pos), b = Clock(np.Duration);
+            Text(canvas, tx + 3, py, a, value);
+            int barX = tx + 3 + a.Length + 1, barW = tw - (3 + a.Length + 1) - (b.Length + 1);
+            int filled = (int)MathF.Round(barW * 8 * (float)Math.Clamp(pos / np.Duration, 0, 1));
+            for (int i = 0; i < barW; i++)
+            {
+                int eighths = Math.Clamp(filled - i * 8, 0, 8);
+                canvas.Set(barX + i, py, (char)(GlyphAtlas.BarBase + (eighths == 0 ? 8 : eighths)),
+                    eighths == 0 ? ColorUtil.Scale(accent, 0.2f) : accent); // trilho apagado no que falta tocar
+            }
+            Text(canvas, barX + barW + 1, py, b, dim);
+        }
+        else
+        {
+            Text(canvas, tx + 3, py, np.Playing ? "tocando" : "pausado", dim);
+        }
+
+        // Mini-espectro: 4 linhas, resolução de 1/8 de célula (32 níveis por barra).
+        const int SpecRows = 4;
+        int sy0 = y + 7;
+        for (int i = 0; i < tw; i++)
+        {
+            float pos = i * (AudioFrame.BandCount - 1f) / Math.Max(1, tw - 1);
+            int b = (int)pos;
+            float v = audio.Bands[b] + (audio.Bands[Math.Min(b + 1, AudioFrame.BandCount - 1)] - audio.Bands[b]) * (pos - b);
+            int level = (int)MathF.Round(MathF.Pow(v, 1.3f) * SpecRows * 8);
+            for (int r = 0; r < SpecRows; r++)
+            {
+                int inCell = Math.Clamp(level - r * 8, 0, 8);
+                int row = sy0 + SpecRows - 1 - r;
+                if (inCell == 0)
+                {
+                    if (r == 0) canvas.Set(tx + i, row, '▁', ColorUtil.Scale(accent, 0.25f)); // linha de base
+                    continue;
+                }
+                uint color = ColorUtil.Lerp(ColorUtil.Scale(accent, 0.6f), bright, r / (SpecRows - 1f));
+                canvas.Set(tx + i, row, (char)('\u2580' + inCell), color);
+            }
+        }
+    }
+
+    /// <summary>Texto que cabe em <paramref name="width"/>; se não couber, rola devagar como um letreiro.</summary>
+    private static string Marquee(string text, int width)
+    {
+        if (text.Length <= width) return text;
+        string loop = text + "   •   ";
+        int offset = (int)(Environment.TickCount64 / 300 % loop.Length);
+        return (loop + loop).Substring(offset, width);
+    }
+
+    private static string Clock(TimeSpan t) => t.TotalHours >= 1
+        ? $"{(int)t.TotalHours}:{t.Minutes:00}:{t.Seconds:00}"
+        : $"{(int)t.TotalMinutes}:{t.Seconds:00}";
 
     // ───────────────────── Monitor de hardware ─────────────────────
 
